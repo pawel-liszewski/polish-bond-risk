@@ -5,6 +5,7 @@
 | `portfolio.csv` | 6 bond series, coupons, maturities, quantities | Ministry of Finance, [list of benchmark issues](https://www.gov.pl/web/finanse/lista-emisji-bazowych); quantities are hypothetical | 2026-12-22 | yes |
 | `quotes.csv` | clean prices and yields of all 18 fixed-coupon series (PS, DS, WS), second fixing of 2026-11-20; series outside the portfolio are used only to build the curve | [Treasury BondSpot Poland fixing](https://www.bondspot.pl/fixing_obligacji); coupons and maturities from the Ministry of Finance list above | 2026-12-22 | no, redistribution needs a licence |
 | `yields_pl.csv` | daily zero-coupon yields for 1, 2, 5 and 10 years since 2021 | Marcin Dec, [Yield Cartography](https://yieldcartography.pages.dev/curves/), for academic and personal use | 2026-12-22 | no |
+| `yields.json` | the downloaded file behind `yields_pl.csv`; its table `snaps` has the whole curve of 2026-11-20 (0.25 to 10 years), used only to compare with our own curve | as above | 2026-12-22 | no |
 | `yields_de.csv` | daily yield of the current 10-year Bund since 2021 | Source: Deutsche Bundesbank, series [BBSSY.D.REN.EUR.A630.000000WT1010.A](https://statistiken.bundesbank.de/statistiken-en/timeseries/BBSSY/D.REN.EUR.A630.000000WT1010.A) | 2026-12-22 | yes |
 
 Suggested citation for the Polish curve: Dec, M. (2026). Parsimonious Yield Curve Modeling in

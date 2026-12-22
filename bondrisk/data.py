@@ -125,6 +125,19 @@ def convert_yield_cartography(source, target):
     frame.round(6).to_csv(target, index=False, lineterminator="\n")
 
 
+def load_reference_curve(date, path=DATA_DIR / "yields.json"):
+    """Spot rates of the Yield Cartography curve on one day, in percent, indexed by maturity.
+
+    The ``snaps`` table has the last curve of every month (0.25, 0.5 and 1 to 10 years). It is
+    used only to compare with our own curve.
+    """
+    day = f"{pd.Timestamp(date):%Y-%m-%d}"
+    for snapshot in json.loads(Path(path).read_text(encoding="utf-8"))["snaps"]:
+        if snapshot["date"] == day:
+            return pd.Series(snapshot["pl_curve"], index=snapshot["pl_tenors"])
+    raise ValueError(f"{path}: no curve for {day}")
+
+
 def convert_bundesbank(source, target):
     """Extract dates and 10-year Bund yields from the Bundesbank CSV export (bbk.csv).
 

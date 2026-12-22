@@ -29,7 +29,15 @@ def main():
     table = {"dates": ["2020-12-31", *yields["date"]]}
     for name, level in START_LEVELS.items():
         table[name] = [level, *yields[name]]
-    (HERE / "yields_sample.json").write_text(json.dumps({"ts_daily": table}), encoding="utf-8")
+    # One monthly curve in the layout of the "snaps" table.
+    tenors = [0.25, 0.5, *range(1, 11)]
+    snapshot = {
+        "date": yields["date"][0],
+        "pl_tenors": tenors,
+        "pl_curve": [round(3.9 + 0.15 * t, 4) for t in tenors],
+    }
+    sample = {"ts_daily": table, "snaps": [snapshot]}
+    (HERE / "yields_sample.json").write_text(json.dumps(sample), encoding="utf-8")
 
     bund = pd.DataFrame({"date": dates})
     bund["y10"] = (2.5 + np.cumsum(rng.normal(0, 0.03, len(dates)))).round(2)
