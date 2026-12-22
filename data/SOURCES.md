@@ -4,8 +4,8 @@
 | --- | --- | --- | --- | --- |
 | `portfolio.csv` | 6 bond series, coupons, maturities, quantities | Ministry of Finance, [list of benchmark issues](https://www.gov.pl/web/finanse/lista-emisji-bazowych); quantities are hypothetical | 2026-12-22 | yes |
 | `quotes.csv` | clean prices and yields of all 18 fixed-coupon series (PS, DS, WS), second fixing of 2026-11-20; series outside the portfolio are used only to build the curve | [Treasury BondSpot Poland fixing](https://www.bondspot.pl/fixing_obligacji); coupons and maturities from the Ministry of Finance list above | 2026-12-22 | no, redistribution needs a licence |
-| `yields_pl.csv` | daily zero-coupon yields for 1, 2, 5 and 10 years since 2021 | Marcin Dec, [Yield Cartography](https://yieldcartography.pages.dev/curves/), for academic and personal use | not downloaded yet | no |
-| `yields_de.csv` | daily yield of the current 10-year Bund since 2021 | Source: Deutsche Bundesbank, series [BBSSY.D.REN.EUR.A630.000000WT1010.A](https://statistiken.bundesbank.de/statistiken-en/timeseries/BBSSY/D.REN.EUR.A630.000000WT1010.A) | not downloaded yet | yes, once downloaded |
+| `yields_pl.csv` | daily zero-coupon yields for 1, 2, 5 and 10 years since 2021 | Marcin Dec, [Yield Cartography](https://yieldcartography.pages.dev/curves/), for academic and personal use | 2026-12-22 | no |
+| `yields_de.csv` | daily yield of the current 10-year Bund since 2021 | Source: Deutsche Bundesbank, series [BBSSY.D.REN.EUR.A630.000000WT1010.A](https://statistiken.bundesbank.de/statistiken-en/timeseries/BBSSY/D.REN.EUR.A630.000000WT1010.A) | 2026-12-22 | yes |
 
 Suggested citation for the Polish curve: Dec, M. (2026). Parsimonious Yield Curve Modeling in
 Less-Liquid Markets. FAME|GRAPE Working Paper #53.
@@ -14,8 +14,10 @@ Less-Liquid Markets. FAME|GRAPE Working Paper #53.
 
 1. Open https://yieldcartography.pages.dev/data/delayed/yields.json and save it as `data/yields.json`.
 2. Open the Bundesbank series above, choose the full observation period, export it as CSV and save
-   it in `data/` without changing the file name (it starts with `BBSSY`).
-3. Run `python -m bondrisk.data`. It converts both files and checks all inputs.
+   it as `data/bbk.csv`. Columns used: `TIME_PERIOD` (date), `OBS_VALUE` (yield in percent) and
+   `BBK_ID` (series, checked). Days without data have `.` or an empty value and are skipped.
+3. Run `python -m bondrisk.data`. It writes `yields_pl.csv` and `yields_de.csv` and checks
+   all inputs. The two downloaded files stay local.
 
 The automated tests on GitHub do not use licensed data. They run on small artificial files in
 `tests/fixtures/`.

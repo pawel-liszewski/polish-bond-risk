@@ -139,21 +139,39 @@ def test_yield_cartography_conversion(tmp_path):
     pd.testing.assert_frame_equal(converted, expected)  # the 2020 row is dropped
 
 
-@pytest.mark.parametrize(
-    "text",
-    [
-        '"",SERIES,FLAGS\nunit,PROZENT,\n2020-12-30,-0.57,\n'
-        "2021-01-04,-0.61,\n2021-01-05,.,No value available\n2021-01-06,-0.55,\n",
-        '"";SERIES;FLAGS\n2020-12-30;-0,57;\n2021-01-04;-0,61;\n2021-01-05;.;\n2021-01-06;-0,55;\n',
-    ],
-    ids=["english", "german"],
-)
-def test_bundesbank_conversion(tmp_path, text):
+def bundesbank_export(path, rows, series=data.BUND_SERIES):
+    """Write a file in the layout of bbk.csv (UTF-8 with BOM, CRLF); the yields are invented."""
+    lines = ["DATAFLOW,TIME_PERIOD,OBS_VALUE,BBK_ID,BBK_UNIT,OBS_STATUS"]
+    lines += [f"BBK:BBSSY(1.0),{day},{value},{series},PROZENT," for day, value in rows]
+    path.write_bytes("\r\n".join([*lines, ""]).encode("utf-8-sig"))
+    return path
+
+
+def test_bundesbank_conversion(tmp_path):
+    rows = [
+        ("2020-12-30", "-0.57"),  # before 2021, dropped
+        ("2021-01-04", "-0.61"),
+        ("2021-01-05", "."),  # no data
+        ("2021-01-06", ""),  # older holidays are left empty in the real file
+        ("2021-01-07", "-0.55"),
+    ]
     target = tmp_path / "yields_de.csv"
-    data.convert_bundesbank(write(tmp_path / "source.csv", text), target)
+    data.convert_bundesbank(bundesbank_export(tmp_path / "bbk.csv", rows), target)
     converted = data.load_yields(target, ["y10"])
-    assert converted["date"].dt.strftime("%Y-%m-%d").tolist() == ["2021-01-04", "2021-01-06"]
+    assert converted["date"].dt.strftime("%Y-%m-%d").tolist() == ["2021-01-04", "2021-01-07"]
     assert converted["y10"].tolist() == [-0.61, -0.55]
+
+
+def test_bundesbank_rejects_another_series(tmp_path):
+    source = bundesbank_export(tmp_path / "bbk.csv", [("2021-01-04", "1.0")], series="OTHER")
+    with pytest.raises(ValueError, match="series"):
+        data.convert_bundesbank(source, tmp_path / "yields_de.csv")
+
+
+def test_bundesbank_rejects_another_layout(tmp_path):
+    source = write(tmp_path / "bbk.csv", "date,value\n2021-01-04,1.0\n")
+    with pytest.raises(ValueError, match="missing columns"):
+        data.convert_bundesbank(source, tmp_path / "yields_de.csv")
 
 
 @pytest.mark.parametrize(
@@ -164,10 +182,12 @@ def test_real_history_covers_the_simulation_period(name, tenors):
     assert frame["date"].min() <= pd.Timestamp("2021-01-08")
     march = frame[frame["date"].between("2026-02-27", "2026-03-31")]
     assert len(march) >= 21
-    # 10-year yields rose sharply in March 2026: about 95 bp in Poland, 37 bp in Germany.
+    # 10-year yields rose sharply between 27 February and 31 March 2026. Poland: about 95 bp
+    # (the file has spot rates, so a few bp of difference are normal). Germany: 34 bp,
+    # source: Deutsche Bundesbank, series BBSSY.D.REN.EUR.A630.000000WT1010.A.
     move_bp = (march["y10"].iloc[-1] - march["y10"].iloc[0]) * 100
-    expected = {"yields_pl.csv": 95, "yields_de.csv": 37}[name]
-    assert move_bp == pytest.approx(expected, abs=10)
+    expected, tolerance = {"yields_pl.csv": (95, 5), "yields_de.csv": (34, 0.5)}[name]
+    assert move_bp == pytest.approx(expected, abs=tolerance)
 
 
 # --- Licence protection -------------------------------------------------------------

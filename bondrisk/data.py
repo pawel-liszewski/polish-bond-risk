@@ -16,6 +16,7 @@ HISTORY_START = "2021-01-01"
 MAX_GAP_DAYS = 7  # calendar days; the longest holiday break in the data is 6
 YIELD_RANGE_PCT = (-2.0, 15.0)  # wide sanity limits, not a market view
 PL_TENORS = ["y1", "y2", "y5", "y10"]
+BUND_SERIES = "BBSSY.D.REN.EUR.A630.000000WT1010.A"  # current 10-year Bund, daily
 
 PORTFOLIO_COLUMNS = ["series", "isin", "coupon_pct", "maturity", "quantity"]
 QUOTE_COLUMNS = [
@@ -125,31 +126,28 @@ def convert_yield_cartography(source, target):
 
 
 def convert_bundesbank(source, target):
-    """Extract dates and 10-year yields from a Bundesbank CSV export.
+    """Extract dates and 10-year Bund yields from the Bundesbank CSV export (bbk.csv).
 
-    Data rows start with an ISO date. The English export uses "," between fields and
-    "." for decimals, the German one ";" and ",". Days without a value (".") are skipped.
+    The export has one row per calendar day: the date is in TIME_PERIOD and the yield in
+    percent in OBS_VALUE. Weekends and holidays have "." or an empty value and are skipped.
     """
-    rows = []
-    for line in Path(source).read_text(encoding="utf-8-sig").splitlines():
-        match = re.match(r'"?(\d{4}-\d{2}-\d{2})"?[;,]"?(-?\d+(?:[.,]\d+)?)"?(?:[;,]|$)', line)
-        if not match:
-            continue
-        date, value = match.groups()
-        if date >= HISTORY_START:
-            rows.append((date, float(value.replace(",", "."))))
-    if not rows:
-        raise ValueError(f"{source}: no data rows found")
-    pd.DataFrame(rows, columns=["date", "y10"]).to_csv(target, index=False, lineterminator="\n")
+    frame = pd.read_csv(source, encoding="utf-8-sig", na_values=["."])
+    missing = {"BBK_ID", "TIME_PERIOD", "OBS_VALUE"} - set(frame.columns)
+    if missing:
+        raise ValueError(f"{source}: missing columns {sorted(missing)}")
+    if set(frame["BBK_ID"]) != {BUND_SERIES}:
+        raise ValueError(f"{source}: expected only series {BUND_SERIES}")
+    frame = frame[frame["OBS_VALUE"].notna() & (frame["TIME_PERIOD"] >= HISTORY_START)]
+    result = pd.DataFrame({"date": frame["TIME_PERIOD"], "y10": frame["OBS_VALUE"].astype(float)})
+    result.to_csv(target, index=False, lineterminator="\n")
 
 
 def main():
     """Convert downloaded files (if present) and print a short check of every input."""
     if (DATA_DIR / "yields.json").exists():
         convert_yield_cartography(DATA_DIR / "yields.json", DATA_DIR / "yields_pl.csv")
-    bund_files = sorted(DATA_DIR.glob("BBSSY*.csv"))
-    if bund_files:
-        convert_bundesbank(bund_files[-1], DATA_DIR / "yields_de.csv")
+    if (DATA_DIR / "bbk.csv").exists():
+        convert_bundesbank(DATA_DIR / "bbk.csv", DATA_DIR / "yields_de.csv")
 
     inputs = {
         "portfolio.csv": load_portfolio,

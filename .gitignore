@@ -4,6 +4,8 @@
 !/data/portfolio.csv
 !/data/yields_de.csv
 !/data/SOURCES.md
+# The same download saved in the main folder by mistake.
+/yields.json
 
 # Results contain BondSpot prices, so they stay local until BondSpot agrees.
 /output/*
