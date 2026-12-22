@@ -125,17 +125,40 @@ def convert_yield_cartography(source, target):
     frame.round(6).to_csv(target, index=False, lineterminator="\n")
 
 
-def load_reference_curve(date, path=DATA_DIR / "yields.json"):
-    """Spot rates of the Yield Cartography curve on one day, in percent, indexed by maturity.
-
-    The ``snaps`` table has the last curve of every month (0.25, 0.5 and 1 to 10 years). It is
-    used only to compare with our own curve.
-    """
+def _load_snapshot(date, path):
+    """One day of the ``snaps`` table in yields.json, which has the last day of every month."""
     day = f"{pd.Timestamp(date):%Y-%m-%d}"
     for snapshot in json.loads(Path(path).read_text(encoding="utf-8"))["snaps"]:
         if snapshot["date"] == day:
-            return pd.Series(snapshot["pl_curve"], index=snapshot["pl_tenors"])
+            return snapshot
     raise ValueError(f"{path}: no curve for {day}")
+
+
+def load_reference_curve(date, path=DATA_DIR / "yields.json"):
+    """Spot rates of the Yield Cartography curve on one day, in percent, indexed by maturity.
+
+    Maturities are 0.25, 0.5 and 1 to 10 years. Used only to compare with our own curve.
+    """
+    snapshot = _load_snapshot(date, path)
+    return pd.Series(snapshot["pl_curve"], index=snapshot["pl_tenors"])
+
+
+def load_bond_yield(series, date, path=DATA_DIR / "yields.json"):
+    """Yield to maturity of a single bond on one day, in percent, as published by the fixing."""
+    for bond in _load_snapshot(date, path)["bonds"]:
+        if bond["name"] == series:
+            return bond["ytm"]
+    raise ValueError(f"{path}: no yield of {series} for {pd.Timestamp(date):%Y-%m-%d}")
+
+
+def select_days(history, days):
+    """Rows of a daily history for the given days, in that order. A missing day is an error."""
+    indexed = history.set_index("date")
+    wanted = pd.to_datetime(list(days))
+    missing = [f"{day:%Y-%m-%d}" for day in wanted.difference(indexed.index)]
+    if missing:
+        raise ValueError(f"no data for {missing}")
+    return indexed.loc[wanted]
 
 
 def convert_bundesbank(source, target):

@@ -139,6 +139,24 @@ def test_yield_cartography_conversion(tmp_path):
     pd.testing.assert_frame_equal(converted, expected)  # the 2020 row is dropped
 
 
+def test_yield_of_a_single_bond():
+    path = FIXTURES / "yields_sample.json"
+    assert data.load_bond_yield("DS1035", "2026-01-05", path) == 7.2
+    with pytest.raises(ValueError, match="no yield of WS0428 for 2026-01-05"):
+        data.load_bond_yield("WS0428", "2026-01-05", path)
+    with pytest.raises(ValueError, match="no curve for 2026-01-06"):
+        data.load_bond_yield("DS1035", "2026-01-06", path)
+
+
+def test_select_days():
+    frame = history(["2026-01-05", "2026-01-06", "2026-01-07"])
+    frame["y10"] = [5.0, 5.1, 5.2]
+    selected = data.select_days(frame, ["2026-01-07", "2026-01-05"])
+    assert selected["y10"].tolist() == [5.2, 5.0]
+    with pytest.raises(ValueError, match="2026-01-10"):
+        data.select_days(frame, ["2026-01-05", "2026-01-10"])  # a Saturday
+
+
 def bundesbank_export(path, rows, series=data.BUND_SERIES):
     """Write a file in the layout of bbk.csv (UTF-8 with BOM, CRLF); the yields are invented."""
     lines = ["DATAFLOW,TIME_PERIOD,OBS_VALUE,BBK_ID,BBK_UNIT,OBS_STATUS"]

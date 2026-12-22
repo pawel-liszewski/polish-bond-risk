@@ -35,6 +35,7 @@ def main():
         "date": yields["date"][0],
         "pl_tenors": tenors,
         "pl_curve": [round(3.9 + 0.15 * t, 4) for t in tenors],
+        "bonds": [{"name": "DS1034", "ytm": 7.1}, {"name": "DS1035", "ytm": 7.2}],
     }
     sample = {"ts_daily": table, "snaps": [snapshot]}
     (HERE / "yields_sample.json").write_text(json.dumps(sample), encoding="utf-8")

@@ -44,6 +44,20 @@ PORTFOLIO_DURATION = 4.99
 RETURN_SOURCES = (50.00, 8.40, 9.10, -18.08)
 RETURN_TOTAL = 49.42
 
+# Change in the price of the 3-year bond in percent when its yield moves away from 6%:
+# exact, from duration alone, from duration and convexity
+PRICE_CHANGES = {
+    0.01: (-2.65, -2.70, -2.65),
+    0.02: (-5.20, -5.39, -5.19),
+    -0.01: (2.75, 2.70, 2.75),
+}
+
+# Rise in 10-year yields from 27 February to 31 March 2026 in basis points. Poland: DS1035 at the
+# second fixing of Treasury BondSpot Poland. Germany: Deutsche Bundesbank.
+MARCH_2026_POLAND = 94
+MARCH_2026_GERMANY = 34
+MARCH_2026_SPREAD = 60
+
 # March 2026 stress on a 10-year 5% bond
 MARCH_2026_BEFORE = 1005.42
 MARCH_2026_AFTER = 934.86
@@ -119,7 +133,21 @@ def test_one_year_result():
     assert sum(sources) == pytest.approx(RETURN_TOTAL, abs=PRICE_TOL)
 
 
+def test_price_changes():
+    base = price(3, 0.06)
+    convexity = sum(t * (t + 1) * cash / 1.06 ** (t + 2) for t, cash in flows(3)) / base
+    for dy, expected in PRICE_CHANGES.items():
+        duration_part = -modified(3, 0.06) * dy
+        results = (
+            price(3, 0.06 + dy) / base - 1,
+            duration_part,
+            duration_part + 0.5 * convexity * dy**2,
+        )
+        assert [100 * change for change in results] == pytest.approx(expected, abs=0.005)
+
+
 def test_march_2026():
+    assert MARCH_2026_POLAND == MARCH_2026_GERMANY + MARCH_2026_SPREAD
     before, after = price(10, 0.0493), price(10, 0.0588)
     assert before == pytest.approx(MARCH_2026_BEFORE, abs=PRICE_TOL)
     assert after == pytest.approx(MARCH_2026_AFTER, abs=PRICE_TOL)
