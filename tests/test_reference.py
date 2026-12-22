@@ -1,0 +1,133 @@
+"""Reference values for the whole project.
+
+Stage 0 checks that the reference numbers themselves are right, using plain textbook sums
+written here and no project code. From stage 1 on, the functions in ``bondrisk`` are tested
+against the same constants. If a test fails, look for the cause; do not change the constant.
+"""
+
+import pytest
+
+PRICE_TOL = 0.01  # PLN
+MEASURE_TOL = 0.0001
+
+FACE = 1000.0
+
+# 3-year bond, 5% annual coupon, yield 6%, whole years to maturity
+PRICE_AT_6 = 973.27
+PRICE_AT_7 = 947.51
+PRICE_AT_5 = 1000.00
+MACAULAY = 2.8573
+MODIFIED = 2.6956
+CONVEXITY = 10.0045
+DV01 = 0.2624
+YTM_AT_950 = 0.069018
+PRICE_AFTER_1Y_AT_6 = 981.67
+PRICE_AFTER_1Y_AT_5_5 = 990.77
+RETURN_1Y_YIELD_TO_7 = 0.041684
+
+# Other bonds
+PRICE_2Y_AT_7 = 963.84
+PRICE_10Y_AT_6_5 = 892.17
+MODIFIED_10Y_AT_6_5 = 7.4921
+
+# Curve
+FORWARD_1_2 = 0.060096
+SPOT_2 = 0.050252
+SPOT_5_WITH_GAP = 0.0557
+SPOT_4_WITH_GAP = 0.0530
+
+# Portfolio: 100 three-year bonds (yield 6%) and 100 ten-year bonds (yield 6.5%)
+PORTFOLIO_DV01 = 93.08
+PORTFOLIO_DURATION = 4.99
+
+# One-year result: coupon, pull-to-par, roll-down, yield change
+RETURN_SOURCES = (50.00, 8.40, 9.10, -18.08)
+RETURN_TOTAL = 49.42
+
+# March 2026 stress on a 10-year 5% bond
+MARCH_2026_BEFORE = 1005.42
+MARCH_2026_AFTER = 934.86
+MARCH_2026_CHANGE = -0.0702
+
+# VaR and ES
+SAMPLE_RESULTS = [-8, -5, -3, -1, 0, 1, 2, 2, 4, 6]
+VAR_80 = 5
+ES_80 = 6.5
+
+
+def flows(years, coupon=50.0):
+    return [(t, coupon + (FACE if t == years else 0.0)) for t in range(1, years + 1)]
+
+
+def price(years, y):
+    return sum(cash / (1 + y) ** t for t, cash in flows(years))
+
+
+def modified(years, y):
+    weighted = sum(t * cash / (1 + y) ** t for t, cash in flows(years))
+    return weighted / price(years, y) / (1 + y)
+
+
+def test_prices():
+    assert price(3, 0.06) == pytest.approx(PRICE_AT_6, abs=PRICE_TOL)
+    assert price(3, 0.07) == pytest.approx(PRICE_AT_7, abs=PRICE_TOL)
+    assert price(3, 0.05) == pytest.approx(PRICE_AT_5, abs=PRICE_TOL)
+    assert price(3, YTM_AT_950) == pytest.approx(950.0, abs=PRICE_TOL)
+    assert price(2, 0.07) == pytest.approx(PRICE_2Y_AT_7, abs=PRICE_TOL)
+    assert price(10, 0.065) == pytest.approx(PRICE_10Y_AT_6_5, abs=PRICE_TOL)
+
+
+def test_risk_measures():
+    base = price(3, 0.06)
+    convexity = sum(t * (t + 1) * cash / 1.06 ** (t + 2) for t, cash in flows(3)) / base
+    assert modified(3, 0.06) * 1.06 == pytest.approx(MACAULAY, abs=MEASURE_TOL)
+    assert modified(3, 0.06) == pytest.approx(MODIFIED, abs=MEASURE_TOL)
+    assert convexity == pytest.approx(CONVEXITY, abs=MEASURE_TOL)
+    assert modified(3, 0.06) * base * 0.0001 == pytest.approx(DV01, abs=MEASURE_TOL)
+    assert modified(10, 0.065) == pytest.approx(MODIFIED_10Y_AT_6_5, abs=MEASURE_TOL)
+
+
+def test_portfolio():
+    values = [100 * price(3, 0.06), 100 * price(10, 0.065)]
+    durations = [modified(3, 0.06), modified(10, 0.065)]
+    exposure = sum(v * d for v, d in zip(values, durations))
+    assert exposure * 0.0001 == pytest.approx(PORTFOLIO_DV01, abs=0.01)
+    assert exposure / sum(values) == pytest.approx(PORTFOLIO_DURATION, abs=0.01)
+
+
+def test_curve():
+    assert 1.05**2 / 1.04 - 1 == pytest.approx(FORWARD_1_2, abs=1e-6)
+    assert 50 / 1.04 + 1050 / (1 + SPOT_2) ** 2 == pytest.approx(1000, abs=PRICE_TOL)
+    spots = [0.04, 0.0451, 0.0503, SPOT_4_WITH_GAP, SPOT_5_WITH_GAP]
+    assert SPOT_4_WITH_GAP == pytest.approx((spots[2] + spots[4]) / 2, abs=0.0001)
+    value = sum(cash / (1 + spots[t - 1]) ** t for t, cash in flows(5, coupon=55.0))
+    assert value == pytest.approx(1000, abs=0.5)  # spots are rounded to 0.01 pp
+
+
+def test_one_year_result():
+    start = price(3, 0.06)
+    assert price(2, 0.06) == pytest.approx(PRICE_AFTER_1Y_AT_6, abs=PRICE_TOL)
+    assert price(2, 0.055) == pytest.approx(PRICE_AFTER_1Y_AT_5_5, abs=PRICE_TOL)
+    assert (price(2, 0.07) + 50) / start - 1 == pytest.approx(RETURN_1Y_YIELD_TO_7, abs=1e-6)
+    sources = (
+        50.0,
+        price(2, 0.06) - start,
+        price(2, 0.055) - price(2, 0.06),
+        price(2, 0.065) - price(2, 0.055),
+    )
+    assert sources == pytest.approx(RETURN_SOURCES, abs=PRICE_TOL)
+    assert sum(sources) == pytest.approx(RETURN_TOTAL, abs=PRICE_TOL)
+
+
+def test_march_2026():
+    before, after = price(10, 0.0493), price(10, 0.0588)
+    assert before == pytest.approx(MARCH_2026_BEFORE, abs=PRICE_TOL)
+    assert after == pytest.approx(MARCH_2026_AFTER, abs=PRICE_TOL)
+    assert after / before - 1 == pytest.approx(MARCH_2026_CHANGE, abs=MEASURE_TOL)
+
+
+def test_var_and_es():
+    k = round(len(SAMPLE_RESULTS) * 0.20)
+    worst = sorted(SAMPLE_RESULTS)[:k]
+    assert -worst[-1] == VAR_80
+    assert -sum(worst) / k == ES_80

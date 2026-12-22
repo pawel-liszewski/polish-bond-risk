@@ -1,0 +1,23 @@
+# --- Licensed data: must never enter git history -----------------------------
+# Everything in data/ is ignored unless it is listed here explicitly.
+/data/*
+!/data/portfolio.csv
+!/data/yields_de.csv
+!/data/SOURCES.md
+
+# Results contain BondSpot prices, so they stay local until BondSpot agrees.
+/output/*
+!/output/.gitkeep
+
+# --- Python ------------------------------------------------------------------
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# --- Local files -----------------------------------------------------------------
+/CLAUDE.md
+/PROGRESS.md
+.claude/settings.local.json
+.vscode/
+.idea/
