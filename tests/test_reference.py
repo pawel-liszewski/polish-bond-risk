@@ -43,6 +43,13 @@ PORTFOLIO_DURATION = 4.99
 # One-year result: coupon, pull-to-par, roll-down, yield change
 RETURN_SOURCES = (50.00, 8.40, 9.10, -18.08)
 RETURN_TOTAL = 49.42
+RETURN_CURVE_UNCHANGED = 67.50
+
+# Rise in the yield of the 3-year bond that brings its one-year result to zero, without roll-down:
+# from the formula YTM / modified duration after a year, and from the full valuation
+MODIFIED_AFTER_1Y = 1.8415
+BREAK_EVEN = 0.032583
+BREAK_EVEN_FULL = 0.033846
 
 # Change in the price of the 3-year bond in percent when its yield moves away from 6%:
 # exact, from duration alone, from duration and convexity
@@ -131,6 +138,15 @@ def test_one_year_result():
     )
     assert sources == pytest.approx(RETURN_SOURCES, abs=PRICE_TOL)
     assert sum(sources) == pytest.approx(RETURN_TOTAL, abs=PRICE_TOL)
+    assert sum(sources[:3]) == pytest.approx(RETURN_CURVE_UNCHANGED, abs=PRICE_TOL)
+
+
+def test_break_even():
+    assert modified(2, 0.06) == pytest.approx(MODIFIED_AFTER_1Y, abs=MEASURE_TOL)
+    assert 0.06 / modified(2, 0.06) == pytest.approx(BREAK_EVEN, abs=1e-6)
+    # Zero result: 50 x + 1050 x^2 = price today - 50, where x = 1 / (1 + yield after a year).
+    x = (-50 + (50**2 + 4 * 1050 * (price(3, 0.06) - 50)) ** 0.5) / (2 * 1050)
+    assert 1 / x - 1 - 0.06 == pytest.approx(BREAK_EVEN_FULL, abs=1e-6)
 
 
 def test_price_changes():
