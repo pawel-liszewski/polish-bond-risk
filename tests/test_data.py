@@ -157,6 +157,20 @@ def test_select_days():
         data.select_days(frame, ["2026-01-05", "2026-01-10"])  # a Saturday
 
 
+def test_shorter_history():
+    frame = history(["2026-01-05", "2026-01-06", "2026-01-07"])
+    left = data.drop_days(frame, ["2026-01-06"])["date"]
+    assert left.dt.strftime("%Y-%m-%d").tolist() == ["2026-01-05", "2026-01-07"]
+    with pytest.raises(ValueError, match="2026-01-10"):
+        data.drop_days(frame, ["2026-01-10"])
+    left = data.history_until(frame, "2026-01-06")["date"]
+    assert left.dt.strftime("%Y-%m-%d").tolist() == ["2026-01-05", "2026-01-06"]
+
+
+def test_tenor_years():
+    assert data.tenor_years(data.PL_TENORS) == [1, 2, 5, 10]
+
+
 def bundesbank_export(path, rows, series=data.BUND_SERIES):
     """Write a file in the layout of bbk.csv (UTF-8 with BOM, CRLF); the yields are invented."""
     lines = ["DATAFLOW,TIME_PERIOD,OBS_VALUE,BBK_ID,BBK_UNIT,OBS_STATUS"]

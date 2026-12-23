@@ -59,8 +59,7 @@ def historical_shift(yields, start, end):
     s_t: spot rate for t = 1, 2, 5 and 10 years, in percent in the history, a fraction here.
     """
     rates = data.select_days(yields, [start, end])[data.PL_TENORS] / 100
-    tenors = [int(name[1:]) for name in data.PL_TENORS]  # "y10" means 10 years
-    return tenors, (rates.iloc[1] - rates.iloc[0]).tolist()
+    return data.tenor_years(data.PL_TENORS), (rates.iloc[1] - rates.iloc[0]).tolist()
 
 
 def shifted_price(times, amounts, spot_curve, shift):

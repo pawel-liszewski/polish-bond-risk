@@ -161,6 +161,21 @@ def select_days(history, days):
     return indexed.loc[wanted]
 
 
+def drop_days(history, days):
+    """A daily history without the given days. A missing day is an error."""
+    return history[~history["date"].isin(select_days(history, days).index)]
+
+
+def history_until(history, day):
+    """A daily history up to the given day, including that day."""
+    return history[history["date"] <= pd.Timestamp(day)]
+
+
+def tenor_years(columns):
+    """Maturities in years from the column names of a yield history: "y10" means 10 years."""
+    return [int(name[1:]) for name in columns]
+
+
 def convert_bundesbank(source, target):
     """Extract dates and 10-year Bund yields from the Bundesbank CSV export (bbk.csv).
 

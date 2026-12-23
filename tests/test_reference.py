@@ -5,6 +5,8 @@ written here and no project code. From stage 1 on, the functions in ``bondrisk``
 against the same constants. If a test fails, look for the cause; do not change the constant.
 """
 
+from statistics import NormalDist
+
 import pytest
 
 PRICE_TOL = 0.01  # PLN
@@ -74,6 +76,12 @@ MARCH_2026_CHANGE = -0.0702
 SAMPLE_RESULTS = [-8, -5, -3, -1, 0, 1, 2, 2, 4, 6]
 VAR_80 = 5
 ES_80 = 6.5
+
+# Quick formula for the portfolio above when monthly changes in yields have a standard deviation of
+# 30 bp, at the 95% level, in PLN rounded to tens
+NORMAL_VAR_95 = 4590
+NORMAL_ES_95 = 5760
+NORMAL_TOL = 5
 
 
 def flows(years, coupon=50.0):
@@ -175,3 +183,11 @@ def test_var_and_es():
     worst = sorted(SAMPLE_RESULTS)[:k]
     assert -worst[-1] == VAR_80
     assert -sum(worst) / k == ES_80
+
+
+def test_var_and_es_from_the_normal_distribution():
+    z = NormalDist().inv_cdf(0.95)
+    var = z * PORTFOLIO_DV01 * 30
+    es = NormalDist().pdf(z) / 0.05 * PORTFOLIO_DV01 * 30
+    assert var == pytest.approx(NORMAL_VAR_95, abs=NORMAL_TOL)
+    assert es == pytest.approx(NORMAL_ES_95, abs=NORMAL_TOL)
