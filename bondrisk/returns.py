@@ -19,6 +19,9 @@ The last point means that the break-even cannot be compared directly with a para
 a rising curve roll-down adds to the result, so the curve can move a little further than the
 break-even before the result falls to zero.
 
+``after`` and ``split_result`` take a period of any length. This module uses them for one year and
+``explain`` for the days between two fixings.
+
 Run ``python -m bondrisk.returns`` to write ``output/returns.csv`` (the portfolio),
 ``output/returns_bonds.csv`` (single positions) and ``output/break_even.csv``.
 """
@@ -36,24 +39,31 @@ SHORT_MATURITY = 2.0  # years; below this the break-even is very large and says 
 AMOUNTS = ["value", "coupon", "pull_to_par", "roll_down", "yield_change", "result"]
 
 
-def after_one_year(times, amounts):
-    """The same bond one year later: times and amounts still to come, and the cash received.
+def after(times, amounts, years):
+    """The same bond some time later: times and amounts still to come, and the cash received.
 
-    t becomes t - 1,  C = sum of CF_t for t <= 1
+    t becomes t - h,  C = sum of CF_t for t <= h
 
-    CF_t: payment in PLN, t: years to the payment. A payment made exactly after one year is
-    already received, so it is part of C and not of the price after a year. A bond that matures
-    within the year is rejected, because its result would depend on reinvesting the face value.
+    CF_t: payment in PLN, t: years to the payment, h: length of the period in years (``years``).
+    A payment made exactly at the end of the period is already received, so it is part of C and
+    not of the later price. A bond that matures within the period is rejected, because its result
+    would depend on reinvesting the face value.
     """
     times, amounts = np.asarray(times), np.asarray(amounts)
-    if times[-1] <= 1:
-        raise ValueError(f"the bond matures within a year (after {times[-1]:.2f} years)")
-    received = times <= 1
-    return times[~received] - 1, amounts[~received], float(amounts[received].sum())
+    if times[-1] <= years:
+        period = "a year" if years == 1 else f"{years:.2f} years"
+        raise ValueError(f"the bond matures within {period} (after {times[-1]:.2f} years)")
+    received = times <= years
+    return times[~received] - years, amounts[~received], float(amounts[received].sum())
 
 
-def one_year_result(times, amounts, spot_curve, shift):
-    """Result of one bond after a year in PLN, split into the four sources.
+def after_one_year(times, amounts):
+    """``after`` for a period of one year: t becomes t - 1."""
+    return after(times, amounts, 1)
+
+
+def split_result(times, amounts, spot_curve, shift, years):
+    """Result of one bond over a period in PLN, split into the four sources.
 
     coupon       = C
     pull-to-par  = P(y_0) - P_0
@@ -61,32 +71,38 @@ def one_year_result(times, amounts, spot_curve, shift):
     yield change = P(s + ds) - P(s)
     result       = C + P_1 - P_0,  where P_1 = P(s + ds)
 
-    P_0: dirty price today, P(...): dirty price after a year, when every payment is one year
-    closer, discounted with y_0: today's yield to maturity, s: today's spot rates for the shorter
-    times, or s + ds: the same rates after the move of the curve. Between two neighbouring prices
-    only one thing changes, so the difference shows the effect of that thing alone. ``result``
-    comes from the full valuation, not from adding the sources.
+    C: coupons paid in the period, P_0: dirty price today, P(...): dirty price at the end of the
+    period, when every payment is closer by its length in years (``years``), discounted with
+    y_0: today's yield to maturity, s: today's spot rates for the shorter times, or s + ds: the
+    same rates after the move of the curve. Between two neighbouring prices only one thing changes,
+    so the difference shows the effect of that thing alone. ``result`` comes from the full
+    valuation, not from adding the sources.
 
     The three yields show the same path: today, after rolling down the curve, after its move.
     """
     before = curve.curve_price(times, amounts, spot_curve)
     y = pricing.ytm(before, times, amounts)
-    times_left, amounts_left, coupon = after_one_year(times, amounts)
+    times_left, amounts_left, coupon = after(times, amounts, years)
 
     same_yield = pricing.dirty_price(times_left, amounts_left, y)
     same_curve = curve.curve_price(times_left, amounts_left, spot_curve)
-    after = scenarios.shifted_price(times_left, amounts_left, spot_curve, shift)
+    moved = scenarios.shifted_price(times_left, amounts_left, spot_curve, shift)
     return {
         "value": before,
         "coupon": coupon,
         "pull_to_par": same_yield - before,
         "roll_down": same_curve - same_yield,
-        "yield_change": after - same_curve,
-        "result": coupon + after - before,
+        "yield_change": moved - same_curve,
+        "result": coupon + moved - before,
         "ytm_pct": 100 * y,
         "ytm_rolled_pct": 100 * pricing.ytm(same_curve, times_left, amounts_left),
-        "ytm_after_pct": 100 * pricing.ytm(after, times_left, amounts_left),
+        "ytm_after_pct": 100 * pricing.ytm(moved, times_left, amounts_left),
     }
+
+
+def one_year_result(times, amounts, spot_curve, shift):
+    """``split_result`` for a period of one year, the horizon of this module."""
+    return split_result(times, amounts, spot_curve, shift, 1)
 
 
 def return_table(portfolio, quotes, spot_curve, shifts):

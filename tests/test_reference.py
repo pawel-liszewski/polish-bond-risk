@@ -47,6 +47,15 @@ RETURN_SOURCES = (50.00, 8.40, 9.10, -18.08)
 RETURN_TOTAL = 49.42
 RETURN_CURVE_UNCHANGED = 67.50
 
+# The last source estimated from duration and convexity, and what this estimate misses
+YIELD_CHANGE_ESTIMATE = -18.0746
+UNEXPLAINED = -0.0032
+
+# Accrued interest and pull-to-par of the clean price in the 29 days after a coupon, with the yield
+# unchanged: the 3-year bond above and a 5-year bond with a 6% coupon at a yield of 5%
+DAYS_29 = (3.9726, 0.5437)
+DAYS_29_ABOVE_PAR = (4.7671, -0.7150)
+
 # Rise in the yield of the 3-year bond that brings its one-year result to zero, without roll-down:
 # from the formula YTM / modified duration after a year, and from the full valuation
 MODIFIED_AFTER_1Y = 1.8415
@@ -147,6 +156,27 @@ def test_one_year_result():
     assert sources == pytest.approx(RETURN_SOURCES, abs=PRICE_TOL)
     assert sum(sources) == pytest.approx(RETURN_TOTAL, abs=PRICE_TOL)
     assert sum(sources[:3]) == pytest.approx(RETURN_CURVE_UNCHANGED, abs=PRICE_TOL)
+
+
+def test_estimate_of_the_last_source():
+    start, end = price(2, 0.055), price(2, 0.065)
+    convexity = sum(t * (t + 1) * cash / 1.055 ** (t + 2) for t, cash in flows(2)) / start
+    estimate = start * (-modified(2, 0.055) * 0.01 + 0.5 * convexity * 0.01**2)
+    assert estimate == pytest.approx(YIELD_CHANGE_ESTIMATE, abs=MEASURE_TOL)
+    assert end - start - estimate == pytest.approx(UNEXPLAINED, abs=MEASURE_TOL)
+
+
+@pytest.mark.parametrize(
+    "years, coupon, y, expected",
+    [(3, 50.0, 0.06, DAYS_29), (5, 60.0, 0.05, DAYS_29_ABOVE_PAR)],
+)
+def test_29_days_with_an_unchanged_yield(years, coupon, y, expected):
+    start, later = (
+        sum(cash / (1 + y) ** (t - passed) for t, cash in flows(years, coupon))
+        for passed in (0, 29 / 365)
+    )
+    accrued = coupon * 29 / 365
+    assert (accrued, later - start - accrued) == pytest.approx(expected, abs=MEASURE_TOL)
 
 
 def test_break_even():
