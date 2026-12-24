@@ -54,6 +54,12 @@ def test_year_with_the_highest_correlation_is_left_out():
     assert band == pytest.approx(2 / np.sqrt(6))
 
 
+def test_correlations_that_could_be_chance():
+    # The band for 52 weeks is 2 / sqrt(52) = 0.27735. The first weeks have no correlation yet.
+    rolling = [np.nan, np.nan, 0.5, -0.2773, 0.2774, 0.0, -0.3]
+    assert summary.windows_by_chance(pd.DataFrame({"rolling_correlation": rolling})) == (5, 2)
+
+
 def test_worst_month_starts_21_trading_days_earlier():
     # 25 business days from Monday 5 January 2026, so there are four months.
     yields = pd.DataFrame({"date": pd.bdate_range("2026-01-05", periods=25)})
@@ -77,6 +83,8 @@ def test_report_on_invented_data(first):
     # DS0436 is the longest bond of the portfolio, and DS1135 repays just before it.
     days = (pd.Timestamp("2035-11-25") - pd.Timestamp("2027-02-08")).days
     assert numbers["point before the longest bond"] == pytest.approx(days / 365)
+    days = (pd.Timestamp("2036-04-25") - pd.Timestamp("2027-02-08")).days
+    assert numbers["last point of the curve"] == pytest.approx(days / 365)
 
     # Our curve is above the reference one in some years and below it in others.
     ours = pd.read_csv(first.folder / "curve_yearly.csv").set_index("years")["spot_pct"]
@@ -111,7 +119,10 @@ def test_report_on_invented_data(first):
     zero = numbers["shift with a zero one-year result"]
     assert result[result.index < zero].min() > 0 > result[result.index > zero].max()
 
-    weeks = pd.read_csv(first.folder / "equity.csv")["date"].str[:4]
-    assert numbers["year with the highest correlation"] == 2022  # so were the data made
-    left = (weeks != "2022").sum()
+    weeks = pd.read_csv(first.folder / "equity.csv")
+    assert numbers["year with the highest correlation"] == 2023  # the year with large moves
+    left = (weeks["date"].str[:4] != "2023").sum()
     assert numbers["band without this year"] == pytest.approx(2 / left**0.5, abs=1e-6)
+    assert numbers["52-week correlations"] == len(weeks) - 51
+    inside = weeks["rolling_correlation"].abs() < 0.27735
+    assert numbers["52-week correlations by chance"] == inside.sum()

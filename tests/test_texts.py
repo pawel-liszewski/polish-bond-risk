@@ -167,9 +167,9 @@ FALSE = [
      "summary", "first day of the history", "date", "2020-12-30"),
     ("only some years stand out", "equity_correlation", slice(None), "relation", "positive"),
     ("only some years stand out",
-     "equity_correlation", ["2024", "2027"], "relation", texts.BY_CHANCE),  # leaves only 2022
+     "equity_correlation", "2022", "relation", texts.BY_CHANCE),  # leaves only 2023
     ("the daily VaR failed at least once in every year",
-     "backtest_years", ("main", "2023"), "exceedances", 0),
+     "backtest_years", ("main", "2022"), "exceedances", 0),
     ("I can't say these bonds protect you when stocks fall",
      "equity_summary", texts.WORST_WEEKS, "answer", "usually protects"),
     ("in the real month the portfolio earned money", "explain", "actual result", "amount", -5.0),
@@ -221,6 +221,46 @@ FALSE = [
      "returns_grid", 2.0, "result", -5.0),
     ("I still earn money at +2 pp, and the chart crosses zero before its end",
      "returns_grid", 3.0, "result", 5.0),
+    # Risk. In the first set 48 of 75 bad results and 28 of 76 failures are from 2023.
+    ("most of the results beyond the VaR 95% come from one year",
+     "var_periods", 95, "windows", [5, 20, 12, 2, 1, 28, 7]),
+    ("the daily VaR failed about as often as it should",
+     "backtest_years", ("main", "all days"), "exceedances", 82),  # 66 expected, 15.8 allowed
+    ("the daily VaR failed about as often as it should",
+     "backtest_years", ("main", "all days"), "exceedances", 50),
+    ("the daily VaR didn't fail evenly", "backtest_years", ("main", "2023"), "exceedances", 19),
+    ("the daily VaR didn't fail evenly", "backtest_years", ("main", "2024"), "exceedances", 7),
+    # Bonds vs stocks
+    ("the correlation of the whole history is above what could be chance",
+     "equity_correlation", "all weeks", "relation", texts.BY_CHANCE),
+    ("most of the correlation comes from one year, and without it it's as good as zero",
+     "summary", "correlation without this year", "number", 0.125),  # the band is 0.123
+    ("most of the correlation comes from one year, and without it it's as good as zero",
+     "equity_correlation", "all weeks", "correlation", 0.17),  # without the year 0.09
+    ("in the worst weeks for stocks my bonds changed by almost nothing on average",
+     "equity_summary", texts.WORST_WEEKS, "mean_portfolio_pct", -0.11),
+    ("most of the worst weeks were in one year, and my bonds mostly lost in them",
+     "equity_worst", 7, "portfolio_pct", 0.3),  # a third gain in the six weeks of 2023
+    ("most of the worst weeks were in one year, and my bonds mostly lost in them",
+     "equity_worst", [8, 9], "date", ["2022-11-18", "2022-12-09"]),  # leaves four weeks in 2023
+    ("in the other worst weeks my bonds gained every time",
+     "equity_worst", 0, "portfolio_pct", -0.3),
+    ("in the years that stand out bonds and stocks moved together",
+     "equity_correlation", "2025", "relation", "negative"),
+    # Checks
+    ("the yields of all my bonds fell in the real month",
+     "explain_bonds", "WS0428", "yield_change", -1.0),
+    ("my yields differ from the fixing only by its rounding",
+     "summary", "largest difference from the fixing", "number", 0.51),
+    ("the largest difference from an independent curve is within my limit",
+     "summary", "largest difference from the reference curve", "number", 15.1),
+    ("the unexplained part is within its limit", "explain", "unexplained", "amount", -468.0),
+    ("the curve ends with my longest bond", "summary", "last point of the curve", "number", 9.4),
+]
+# In the first set there is only one period beyond the VaR 99%, and in the second set three.
+FALSE_IN_SECOND = [
+    ("the results beyond the VaR 99% all come from one year",
+     "var_periods", 99, "last_end", ["2023-12-29", "2024-05-10", "2024-10-18"]),
 ]
 
 
@@ -228,16 +268,27 @@ def test_every_sentence_has_a_case(first, second):
     for page in (first, second):
         claims = texts.claims(page.tables, page.portfolio)
         assert all(claims.values())
-        assert claims.keys() == {sentence for sentence, *_ in FALSE}
+        assert claims.keys() == {sentence for sentence, *_ in FALSE + FALSE_IN_SECOND}
 
 
-@pytest.mark.parametrize(
-    ("sentence", "table", "row", "column", "value"), FALSE, ids=[case[0] for case in FALSE],
-)
-def test_page_stops_and_names_the_false_sentence(first, sentence, table, row, column, value):
-    tables = {name: frame.copy() for name, frame in first.tables.items()}
-    portfolio = first.portfolio.copy()
+def build_stops(page, sentence, table, row, column, value):
+    """Change the data and check that the page is not built because of this one sentence."""
+    tables = {name: frame.copy() for name, frame in page.tables.items()}
+    portfolio = page.portfolio.copy()
     (tables | {"portfolio": portfolio})[table].loc[row, column] = value
     with pytest.raises(ValueError) as problem:
         dashboard.build(tables, portfolio)
     assert str(problem.value).endswith(f"change the text of the page: {[sentence]}")
+
+
+CASE = ("sentence", "table", "row", "column", "value")
+
+
+@pytest.mark.parametrize(CASE, FALSE, ids=[case[0] for case in FALSE])
+def test_page_stops_and_names_the_false_sentence(first, sentence, table, row, column, value):
+    build_stops(first, sentence, table, row, column, value)
+
+
+@pytest.mark.parametrize(CASE, FALSE_IN_SECOND, ids=[case[0] for case in FALSE_IN_SECOND])
+def test_page_from_the_second_set_stops_too(second, sentence, table, row, column, value):
+    build_stops(second, sentence, table, row, column, value)

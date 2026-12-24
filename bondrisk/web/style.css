@@ -106,8 +106,6 @@ footer .wrap { display: grid; grid-template-columns: repeat(auto-fit, minmax(min
 footer strong, footer a { color: var(--ink); }
 footer a { font-weight: 600; text-underline-offset: 4px; white-space: nowrap; }
 
-/* A tab that is not ready yet. */
-.later { min-height: 50vh; padding-top: 40px; padding-bottom: 40px; }
 
 /* --- Tables. The column of the open term is grey, and yellow in the row of the longest bond --------- */
 
@@ -336,6 +334,86 @@ footer a { font-weight: 600; text-underline-offset: 4px; white-space: nowrap; }
 .sources > :last-child { border-radius: 0 3px 3px 0; background: var(--ink); }
 .right { margin-top: 8px; text-align: right; }
 
+/* --- Risk: the months as a hill, failures of the daily VaR and the bad periods ------------------------------ */
+
+.months { position: relative; height: 286px; margin-top: 22px; }
+.months svg, .rolling svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
+.var-label, .red-label { position: absolute; font-size: 15px; }
+.var-label { top: 66px; padding-left: 10px; line-height: 1.35; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.var-label strong { font-size: 19px; }
+.red-label { left: 0; top: 150px; line-height: 1.4; }
+.result-axis, .rolling-years { position: relative; font-size: 15px; white-space: nowrap; }
+.result-axis { height: 32px; font-variant-numeric: tabular-nums; }
+.result-axis div, .rolling-years div { position: absolute; top: 8px; transform: translateX(-50%); }
+.result-axis .first { transform: translateX(-20%); }
+.result-axis .last { transform: translateX(-100%); }
+.result-axis + .about { padding-top: 0; }
+
+/* Every year is a column: the bar and its number above it. The dashed line goes over all of them. */
+.failures { position: relative; display: flex; height: 236px; border-bottom: 1px solid var(--strong); }
+.failures, .failure-years { gap: clamp(10px, 3vw, 40px); }
+.failures > :not(.usual) { position: relative; flex: 1 1 0; min-width: 0; }
+.failures > :not(.usual) div { position: absolute; left: 0; right: 0; }
+.failures > :not(.usual) :first-child { bottom: 0; border-radius: 3px 3px 0 0; }
+.failures > :not(.usual) :last-child { text-align: center; font-size: 17px; font-weight: 700; line-height: 22px; }
+.failures div span { padding: 0 5px; background: var(--bg); }
+.usual { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--muted); }
+.failures .usual span { position: absolute; left: 22%; bottom: 5px; padding: 0; background: transparent; font-size: 14px; line-height: 1.45; white-space: nowrap; color: var(--muted); }
+.failure-years { display: flex; margin-top: 6px; text-align: center; }
+.failure-years div { flex: 1 1 0; }
+
+.periods { display: flex; flex-direction: column; gap: 9px; margin-top: 6px; font-size: 15.5px; }
+.periods > div { display: grid; grid-template-columns: 136px minmax(0, 1fr); gap: 14px; align-items: center; }
+.periods > div > div { display: flex; align-items: center; gap: 10px; padding-right: 34px; }
+.periods > div > div > div { flex: none; height: 20px; border-radius: 0 3px 3px 0; background: var(--loss); }
+.periods strong { margin-right: -34px; }
+
+#tab-risk tbody th { white-space: nowrap; }
+#tab-risk .with-bar, #tab-stocks .with-bar { padding-left: 0; }
+#tab-risk .with-bar + .with-bar { padding-left: 18px; }
+#tab-risk .bc > :last-child { min-width: 54px; }
+
+/* --- Bonds vs stocks: the correlation of the past 52 weeks, larger bars by year ------------------------------ */
+
+.rolling { position: relative; height: 306px; margin-top: 22px; }
+.rolling div { position: absolute; font-size: 15px; white-space: nowrap; }
+.rolling .chance { left: 0; right: 0; background: rgba(255, 255, 255, 0.55); }
+.rolling .highest { text-align: right; line-height: 1.3; }
+.rolling .highest strong { font-size: 19px; }
+.rolling .lowest { line-height: 24px; }
+.rolling .lowest strong { font-size: 18px; }
+.rolling .by-chance { left: 24%; font-size: 14.5px; line-height: 20px; }
+.rolling-years { height: 38px; }
+
+#tab-stocks tbody th { padding-top: 6px; padding-bottom: 6px; line-height: 1.3; }
+#tab-stocks .bc > :last-child { min-width: 78px; }
+#tab-stocks .under { max-width: 72ch; }
+#tab-stocks .rho { height: 236px; }
+#tab-stocks .rho span { font-size: 16px; }
+
+/* --- Checks: one real month as stairs, the table with verdicts ------------------------------------------------ */
+
+.stairs, .part-names { display: flex; gap: clamp(6px, 1.6vw, 24px); }
+.stairs { margin-top: 20px; }
+.stairs > div { position: relative; flex: 1 1 0; min-width: 0; height: 276px; }
+.stairs > div > div { position: absolute; left: 0; right: 0; }
+.stairs > div > :first-child { box-sizing: border-box; background: var(--on); }
+.stairs > div > .rest { background: var(--loss); }
+.stairs > div > .whole { border: 3px solid var(--on); border-bottom: 0; background: #ffffff; }
+.stairs > div > :last-child { left: -10px; right: -10px; text-align: center; font-size: clamp(14px, 1.3vw, 18px); font-weight: 700; line-height: 22px; font-variant-numeric: tabular-nums; }
+.part-names { padding-top: 10px; font-size: clamp(13px, 1.15vw, 15.5px); line-height: 1.3; text-align: center; }
+.part-names div { flex: 1 1 0; min-width: 0; }
+
+#tab-checks .t th, #tab-checks .t td { text-align: left; }
+#tab-checks tbody th, #tab-checks tbody td { padding-top: 10px; padding-bottom: 10px; line-height: 1.4; }
+#tab-checks tbody th div { font-size: 14px; font-weight: 400; line-height: 1.55; color: var(--muted); }
+#tab-checks tbody th + td { font-weight: 600; }
+#tab-checks tbody td.hp { color: var(--muted); }
+#tab-checks tbody .phone { margin-top: 4px; font-size: 13.5px; font-weight: 400; color: var(--muted); }
+.verdict { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; }
+.weak { margin: 18px 0 0; padding: 0; list-style: none; border-bottom: 1px solid var(--line); }
+.weak li { padding: 14px 0; border-top: 1px solid var(--line); }
+
 /* --- Smaller screens ---------------------------------------------------------------------------------------- */
 
 @media (max-width: 1220px) {
@@ -355,6 +433,7 @@ footer a { font-weight: 600; text-underline-offset: 4px; white-space: nowrap; }
   .sg { grid-template-columns: minmax(0, 1fr); }
   .eq { display: none; }
   .pb { display: block; }
+  .var-label { transform: translateX(-100%); padding: 0 6px 0 0; text-align: right; } /* off the hill */
 }
 @media (max-width: 620px) {
   .hp { display: none !important; }
@@ -367,6 +446,7 @@ footer a { font-weight: 600; text-underline-offset: 4px; white-space: nowrap; }
   .pay { min-width: 78px; }
   .bars h2 { min-height: 2.7em; }
   .phone { display: inline; }
+  div.phone { display: block; }
   .yearly .paid { font-size: 12px; letter-spacing: -0.02em; }
 }
 @media (max-width: 380px) {

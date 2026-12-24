@@ -12,6 +12,8 @@ import pandas as pd
 from bondrisk import curve, equity, pricing, returns, var
 
 MIN_YEARS = 1.0  # shorter bonds are not compared with the yields of the fixing
+# The fixing gives yields with two decimal places, so an exact one can differ by half of 0.01 pp.
+FIXING_ROUNDING_BP = 0.5
 
 
 def fixing_difference(quotes):
@@ -62,6 +64,16 @@ def without_strongest_year(weeks, by_period):
     return int(strongest), rho, equity.zero_band(len(rest))
 
 
+def windows_by_chance(weeks):
+    """How many of the 52-week correlations with WIG20 are too close to zero to say anything.
+
+    weeks: ``equity.csv``, one row per week. The first 51 weeks have no window of their own.
+    Returns the number of windows and the number of those with |rho| below ``equity.zero_band``.
+    """
+    rolling = weeks["rolling_correlation"].dropna()
+    return len(rolling), int((rolling.abs() < equity.zero_band(equity.WINDOW)).sum())
+
+
 def worst_month(yields, results):
     """First and last day of the worst simulated month and its result in PLN.
 
@@ -93,6 +105,7 @@ def report(portfolio, quotes, new_quotes, yields, march_series, tables):
     year, rho, band = without_strongest_year(
         tables["equity.csv"], tables["equity_correlation.csv"]
     )
+    windows, by_chance = windows_by_chance(tables["equity.csv"])
     first_day, last_day, loss = worst_month(yields, tables["var_results.csv"])
     zero = returns.zero_result_shift(portfolio, quotes, spot_curve)
     unchanged = tables["returns.csv"].set_index("scenario").loc["curve unchanged"]
@@ -110,6 +123,8 @@ def report(portfolio, quotes, new_quotes, yields, march_series, tables):
         ("later fixing", None, first(new_quotes["quote_date"]), "end of the P&L explain"),
         ("bonds on the curve", len(nodes), None, "all fixed-coupon series of the fixing"),
         ("point before the longest bond", before_longest, None, "years, on our own curve"),
+        ("last point of the curve", nodes["years_to_maturity"].max(), None,
+         "years, the longest bond of the fixing"),
         ("bonds compared with the fixing", bonds, None, "more than a year to maturity"),
         ("largest difference from the fixing", fixing_bp, None, "bp, yield to maturity"),
         ("first year compared with the reference curve", compared["years"].min(), None, "years"),
@@ -126,6 +141,8 @@ def report(portfolio, quotes, new_quotes, yields, march_series, tables):
         ("year with the highest correlation", year, None, "portfolio and WIG20"),
         ("correlation without this year", rho, None, "all other weeks"),
         ("band without this year", band, None, "closer to zero than this could be chance"),
+        ("52-week correlations", windows, None, "one for every week from the 52nd one"),
+        ("52-week correlations by chance", by_chance, None, "closer to zero than their band"),
         ("worst month, first day", None, first_day, "yields change from this day"),
         ("worst month, last day", None, last_day, "to this day"),
         ("worst month, result", loss, None, "PLN, for the portfolio of today"),

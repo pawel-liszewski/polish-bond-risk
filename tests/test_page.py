@@ -5,13 +5,16 @@ available.
 """
 
 import re
+import subprocess
+import sys
 from itertools import chain
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from bondrisk import dashboard, data, pricing
+from bondrisk import dashboard, data, pricing, texts
 
 
 def without_fonts(html):
@@ -96,11 +99,13 @@ def test_page_does_not_read_licensed_columns(first):
     assert {name: list(table.columns) for name, table in first.tables.items()} == {
         name: columns for name, (_, columns) in read.items()
     }
-    assert {"curve", "equity"}.isdisjoint(read)
+    assert "curve" not in read
+    # Only the correlation of the weeks and averages of WIG20, never a change in a single week.
+    assert read["equity"] == ([], ["date", "rolling_correlation"])
     columns = set(chain.from_iterable([*rows, *others] for rows, others in read.values()))
     assert columns.isdisjoint({
-        "fixing_yield_pct", "reference_pct", "difference_bp", "wig20_pct", "mean_wig20_pct",
-        "spread_before_bp", "spread_after_bp",
+        "fixing_yield_pct", "reference_pct", "difference_bp", "wig20_pct", "spread_before_bp",
+        "spread_after_bp",
     })
 
 
@@ -173,7 +178,7 @@ def test_cells_belong_to_the_headers_of_their_columns(built):
         elif tag in ("th", "td"):
             hidden = "hp" in attributes.get("class", "").split()
             tables[-1][-1][1].append((attributes.get("data-term"), hidden))
-    assert len(tables) == 5
+    assert len(tables) == 8
     for (_, header), *rows in tables:
         for in_footer, cells in rows:
             assert [hidden for _, hidden in cells] == [hidden for _, hidden in header]
@@ -197,4 +202,22 @@ def test_every_chart_has_a_description(built):
     spoken = [text for names, text in page.texts if "sr" in names]
     assert [text.split(":")[0] for text in spoken] == [
         "The curve today", "Correlation by year", "Result after a year by the move of the curve",
+        "Correlation by year",
     ]
+
+
+# --- The number of tests -------------------------------------------------------------------------
+
+
+def test_there_are_at_least_as_many_tests_as_the_page_says(first):
+    """The page says 450+ or a similar number. All tests are counted, also when only some run."""
+    folder = Path(__file__).resolve().parent.parent
+    listed = subprocess.run(
+        [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider"],
+        cwd=folder, capture_output=True, text=True, check=True,
+    ).stdout
+    count = int(re.search(r"(\d+) tests collected", listed)[1])
+    said = next(text for names, text in first.page.texts if re.fullmatch(r"\d+\+", text))
+    assert said == f"{texts.TESTS}+"
+    assert texts.TESTS % 50 == 0
+    assert count >= texts.TESTS

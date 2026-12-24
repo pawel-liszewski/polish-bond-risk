@@ -1,4 +1,4 @@
-"""Charts and tables for the tabs Portfolio, Yield curve, Scenarios and One-year return.
+"""Charts and tables for all tabs except Overview.
 
 The rules are the same as in ``charts``: every function takes numbers from the finished tables and
 returns a piece of the page, and the only arithmetic here turns a number into a position. Every
@@ -9,9 +9,10 @@ is hidden on phones, and ``phone`` is a shorter text shown only there.
 """
 
 import numpy as np
+import pandas as pd
 
-from bondrisk.charts import GAIN, INK, LOSS, MUTED, ON, line, place, shape
-from bondrisk.words import in_words, show
+from bondrisk.charts import ACCENT, BIN, GAIN, INK, LOSS, MUTED, ON, QUIET, line, place, shape
+from bondrisk.words import in_words, months, show
 
 STRETCHED = {"vector_effect": "non-scaling-stroke"}  # lines keep their width on a wide screen
 
@@ -39,7 +40,8 @@ BREAK_EVENS = [
     'data-term="ytm"', 'class="hp" data-term="dmod"', 'class="hp"',
     'class="with-bar" data-term="be"',
 ]
-
+LEVELS = ['class="with-bar" data-term="var"', 'class="with-bar" data-term="es"', 'class="hp"']
+WEEKS = ['class="with-bar"', 'class="hp"', "", 'class="hp"']
 
 UNCUT = 86.5  # percent of the column for the longest break-even that is not cut
 
@@ -47,7 +49,8 @@ UNCUT = 86.5  # percent of the column for the longest break-even that is not cut
 def row(columns, name, cells, longest=False):
     """One row of a table. columns: one of the lists above, longest: whether the row is marked."""
     filled = "".join(
-        f"<td {attributes}>{cell}</td>" for attributes, cell in zip(columns, cells, strict=True)
+        f"<td {attributes}>{cell}</td>" if attributes else f"<td>{cell}</td>"
+        for attributes, cell in zip(columns, cells, strict=True)
     )
     return f'<tr{named("longest" if longest else "")}><th scope="row">{name}</th>{filled}</tr>'
 
@@ -351,4 +354,235 @@ def source_bar(coupons, pull_to_par, roll_down):
         f'<div class="sources" role="img" aria-label="Coupons {first}, pull to par {second}, '
         f'roll-down {third}."><div style="flex: {widths[0]} 1 0">Coupons, {first}</div>'
         f'<div style="flex: {widths[1]} 1 0"></div><div style="flex: {widths[2]} 1 0"></div></div>'
+    )
+
+
+# --- Risk ----------------------------------------------------------------------------------------
+
+MONTHS_FLOOR, MONTHS_TOP = 286, 18  # height of the ground and of the most common result
+STEP = 50  # width of one range of results on the drawing
+
+
+def month_ranges(results):
+    """How many months ended in every range of 5,000 PLN. Returns the counts and the first edge."""
+    low, high = np.floor(min(results) / BIN) * BIN, np.ceil(max(results) / BIN) * BIN
+    counts, _ = np.histogram(results, bins=np.arange(low, high + 1, BIN))
+    return counts, low
+
+
+def month_hill(results, limit, worst):
+    """The simulated months as a black hill. The part beyond VaR is red.
+
+    results: in PLN, limit: VaR 95% in PLN, a positive number, worst: how many results are beyond
+    it. Only the counts are drawn. The range with VaR inside is black and red.
+    """
+    counts, low = month_ranges(results)
+    width, scale = STEP * len(counts), (MONTHS_FLOOR - MONTHS_TOP) / max(counts)
+    border = STEP * (-limit - low) / BIN
+    heights = [MONTHS_FLOOR - scale * count for count in counts]
+    stairs = [f"V{place(height)} H{STEP * (n + 1)}" for n, height in enumerate(heights)]
+    inside = int(border // STEP)  # the range with VaR
+    red = [*stairs[:inside], f"V{place(heights[inside])} H{place(border)}"]
+    ground = f"V{MONTHS_FLOOR} H{width + 2400} V700 H-2400 Z"  # the field is wider than the page
+    black = f"M-2400 {MONTHS_FLOOR} H0 {' '.join(stairs)} {ground}"
+    at, count = 100 * border / width, show(len(results), ",")
+    dashed = line(
+        [(border, 70), (border, MONTHS_FLOOR)], ON, 2, stroke_dasharray="6 4", **STRETCHED
+    )
+    return (
+        f'<svg viewBox="0 0 {width} {MONTHS_FLOOR}" preserveAspectRatio="none" role="img" '
+        f'aria-label="Distribution of {count} simulated monthly results, with the worst five '
+        'percent in red">'
+        f'{shape("path", d=black, fill=ON)}'
+        f'{shape("path", d=f"M0 {MONTHS_FLOOR} {' '.join(red)} V{MONTHS_FLOOR} Z", fill=LOSS)}'
+        f"{dashed}</svg>\n"
+        f'<div class="var-label" style="left: {place(at)}%"><button type="button" class="tb" '
+        f'data-term="var">VaR 95%</button><br><strong>{show(-limit, ",.0f")}</strong></div>\n'
+        f'<div class="hp red-label" style="width: {place(at - 7.3)}%">Red is the worst 5%, '
+        f'{show(worst, ",")} of {count} results</div>'
+    )
+
+
+def month_axis(results):
+    """The axis under the hill, in thousands of PLN, with a number every 25."""
+    counts, low = month_ranges(results)
+    high, marks = low + BIN * len(counts), ""
+    for amount in np.arange(np.ceil(low / 25_000) * 25_000, high + 1, 25_000):
+        at = 100 * (amount - low) / (high - low)
+        kind = named("last" if at > 95 else "first" if at < 5 else "")
+        marks += f'<div{kind} style="left: {place(at)}%">{show(amount / 1000, "+.0f")}</div>'
+    return marks
+
+
+DAY = 7  # pixels for one day on the chart, with 28 days in the worst year
+
+
+def failure_bars(years, usual, last_day):
+    """Days with a loss larger than the daily VaR in every year. Yellow is more than expected.
+
+    years: list of (year, days, expected days), usual: expected days in a full year, as a whole
+    number, last_day: the last tested day, because the last year is not a full one.
+    """
+    scale = 28 * DAY / max(days for _, days, _ in years)
+    names = [year for year, *_ in years]
+    names[-1] += f" to {last_day:%b}"
+    bars = "".join(
+        f'<div><div style="height: {place(scale * days)}px; '
+        f'background: {ACCENT if days > expected else QUIET}"></div>'
+        f'<div style="bottom: {place(scale * days + 5)}px"><span>{days}</span></div></div>'
+        for _, days, expected in years
+    )
+    spoken = ", ".join(f"{name} {days}" for name, (_, days, _) in zip(names, years))
+    return (
+        f'<div class="failures" role="img" aria-label="Days with a loss bigger than the daily VaR: '
+        f'{spoken}. I expected about {usual} a year.">{bars}'
+        f'<div class="usual" style="bottom: {place(scale * usual)}px">'
+        f"<span>expected: about {usual} a year</span></div></div>\n"
+        f'<div class="cap failure-years" aria-hidden="true">'
+        f'{"".join(f"<div>{name}</div>" for name in names)}</div>'
+    )
+
+
+def period_bars(periods):
+    """Bars with the number of the worst results in every separate period.
+
+    periods: list of (last day of the first month, last day of the last month, number of results).
+    Screen readers read the name and the number of each period, so there is no other description.
+    """
+    largest = max(count for *_, count in periods)
+    rows = "".join(
+        f"<div><span>{months(first, last)}</span><div>"
+        f'<div style="width: {place(100 * count / largest)}%"></div>'
+        f"<strong>{count}</strong></div></div>"
+        for first, last, count in periods
+    )
+    return f'<div class="periods">{rows}</div>'
+
+
+# --- Bonds vs stocks -----------------------------------------------------------------------------
+
+RHO_ZERO, RHO_SCALE = 196, 270  # height of zero, pixels for a correlation of 1
+RHO_UP, RHO_DOWN = 190, 80  # room above and below it: if it is too small, the scale shrinks
+# The drawing is 600 wide. With 1,000 some positions would look like prices of bonds, for example
+# 981.3, and the test that looks for licensed data in the page could not tell them apart.
+RHO_WIDTH = 600
+
+
+def rolling_hill(dates, rhos, band):
+    """The correlation of the past 52 weeks as a black shape around zero, with a white band.
+
+    dates: the last day of every window, rhos: correlations, band: closer to zero than this it
+    could be chance. The lines are placed by date, and the dates are not written on the page.
+    """
+    rhos = np.asarray(rhos)
+    scale = min(RHO_SCALE, RHO_UP / max(rhos.max(), 0.01), RHO_DOWN / max(-rhos.min(), 0.01))
+    places, heights = RHO_WIDTH * date_places(dates, dates), RHO_ZERO - scale * rhos
+    points = " ".join(f"L{place(x)} {place(y)}" for x, y in zip(places, heights))
+    outline = f"M0 {RHO_ZERO} {points} L{RHO_WIDTH} {RHO_ZERO} Z"
+
+    def corner(number):
+        """A window: its place from the right in percent, its height, the number and the month."""
+        right = 100 - 100 * places[number] / RHO_WIDTH
+        return right, heights[number], show(rhos[number], "+.2f"), f"{dates.iloc[number]:%b %Y}"
+
+    right, top, highest, month = corner(rhos.argmax())
+    captions = (
+        f'<div class="highest" style="right: {place(right + 1.2)}%; top: {place(top - 29.3)}px">'
+        f"<strong>{highest}</strong><br>{month}</div>"
+    )
+    right, top, lowest, month = corner(rhos.argmin())
+    captions += (
+        f'<div class="lowest" style="right: {place(right - 2.5)}%; top: {place(top + 4.7)}px">'
+        f"<strong>{lowest}</strong> {month}</div>"
+    )
+    return (
+        f'<div class="chance" aria-hidden="true" style="top: {place(RHO_ZERO - scale * band)}px; '
+        f'height: {place(2 * scale * band)}px"></div>\n'
+        f'<svg viewBox="0 0 {RHO_WIDTH} 306" preserveAspectRatio="none" role="img" '
+        'aria-label="Rolling 52-week correlation of the portfolio and WIG20, from '
+        f'{dates.iloc[0]:%B %Y} to {dates.iloc[-1]:%B %Y}">'
+        f'{shape("path", d=outline, fill=ON)}'
+        f"{line([(0, RHO_ZERO), (RHO_WIDTH, RHO_ZERO)], ON, 2, **STRETCHED)}</svg>\n"
+        f'{captions}\n<div class="by-chance" style="top: {place(RHO_ZERO + scale * band - 25)}px">'
+        "could be chance</div>"
+    )
+
+
+def date_places(days, dates):
+    """Places of the days between the first of the dates and the last one, from 0 to 1."""
+    first, last = dates.iloc[0], dates.iloc[-1]
+    return np.array([(day - first) / (last - first) for day in days])
+
+
+def rolling_years(dates):
+    """The years under the chart. Each one stands at 1 July, if the chart has this day."""
+    years = range(dates.iloc[0].year, dates.iloc[-1].year + 1)
+    middles = date_places([pd.Timestamp(year, 7, 1) for year in years], dates)
+    return "".join(
+        f'<div style="left: {place(100 * middle)}%">{year}</div>'
+        for year, middle in zip(years, middles) if 0 <= middle <= 1
+    )
+
+
+# --- Checks --------------------------------------------------------------------------------------
+
+RESULT_HEIGHT = 236  # pixels for the highest step
+# What the real result is made of: names under the chart, and shorter ones for phones
+PARTS = [
+    ("Accrued interest", "Interest"), ("Pull to par", "Par"), ("Roll-down", "Roll"),
+    ("Change in yields", "Yields"), ("Unexplained", "Rest"), ("Real result", "Result"),
+]
+
+
+def result_stairs(sources, unexplained, result):
+    """The real result as stairs: each source starts where the one before it ends.
+
+    sources: interest, pull to par, roll-down and the change in yields, unexplained: what the model
+    missed, result: their sum. All are in PLN. A negative part goes down.
+    """
+    parts = [*sources, unexplained]
+    levels = np.cumsum([0, *parts])
+    scale, steps = RESULT_HEIGHT / levels.max(), ""
+    for number, amount in enumerate(parts):
+        bottom = scale * min(levels[number:number + 2])
+        height = max(3, scale * abs(amount))
+        kind = named("rest" if number == len(sources) else "")
+        steps += (
+            f'<div><div{kind} style="bottom: {place(bottom)}px; height: {place(height)}px"></div>'
+            f'<div style="bottom: {place(bottom + height + 4)}px">{show(amount, ",.0f")}</div>'
+            "</div>"
+        )
+    height = scale * result
+    steps += (
+        f'<div><div class="whole" style="bottom: 0px; height: {place(height)}px"></div>'
+        f'<div style="bottom: {place(height + 4)}px">{show(result, ",.0f")}</div></div>'
+    )
+    spoken = ", ".join(
+        f"{name.lower()} {show(amount, ',.0f')}"
+        for (name, _), amount in zip(PARTS, [*parts, result], strict=True)
+    )
+    return f'<div class="stairs" role="img" aria-label="In PLN: {spoken}.">{steps}</div>'
+
+
+def part_names():
+    """The names under the stairs, shorter on phones."""
+    return "".join(
+        f'<div><span class="hp">{name}</span><span class="phone">{short}</span></div>'
+        for name, short in PARTS
+    )
+
+
+def verdict(word):
+    """A word in the last column of the table: passed with a tick, or partly with half a circle."""
+    marks = {
+        "passed": shape("circle", cx=8, cy=8, r=8, fill="var(--main)")
+        + shape("path", d="M4.4 8.3l2.5 2.5 4.8-5.2", fill="none", stroke="var(--bg)",
+                stroke_width=2),
+        "partly": shape("circle", cx=8, cy=8, r=7, fill="none", stroke="var(--main)",
+                        stroke_width=2)
+        + shape("path", d="M8 1a7 7 0 0 1 0 14z", fill="var(--main)"),
+    }
+    return (
+        f'<span class="verdict"><svg width="15" height="15" viewBox="0 0 16 16" '
+        f'aria-hidden="true">{marks[word]}</svg>{word}</span>'
     )

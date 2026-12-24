@@ -11,7 +11,7 @@ the data change. ``check_sentences`` tests them and stops the work if one is no 
 import math
 from itertools import pairwise
 
-from bondrisk import charts, curve, equity, pricing, scenarios, tabs, var
+from bondrisk import charts, curve, equity, pricing, scenarios, summary, tabs, var
 from bondrisk.words import bond_of, day, in_words, listed, ordinal, period, show, times
 
 # The slider. One position is 0.25 pp, as in ``scenarios.GRID``. Scenarios and One-year return use
@@ -25,7 +25,7 @@ WHOLE = "PORTFOLIO"
 LONGEST, SHORTEST, ABOVE_PAR = "the longest bond", "the shortest bond", "the most expensive bond"
 
 # Names of rows that are used more than once
-MONTHLY = ("main", 95)
+MONTHLY, FAR = ("main", 95), ("main", 99)
 DAILY = (f"daily, last {var.WINDOW} days", 95)
 TESTED = ("main", "all days")
 UP, DOWN = (1, WHOLE), (-1, WHOLE)
@@ -35,6 +35,7 @@ MARCH = f"{scenarios.SPREAD_BOND} yield to maturity"
 ROLLING = f"last {equity.WINDOW} weeks"
 WORST_WEEKS = f"{equity.WORST} worst weeks of WIG20"
 BY_CHANCE = "indistinguishable from zero"
+ALMOST_NOTHING = 0.1  # percent of the value of the bonds
 
 # Where the numbers on the page come from. Gap: table, row, column and format. A number has a sign
 # only if its format has a plus, because in most sentences the words already say "loss" or "rise".
@@ -90,6 +91,9 @@ CELLS = {
     "es_95": ("var", MONTHLY, "es", ",.0f"),
     "months": ("var", MONTHLY, "windows", ",.0f"),
     "worst_months": ("var", MONTHLY, "worst", ",.0f"),
+    "var_99": ("var", FAR, "var", ",.0f"),
+    "worst_months_99": ("var", FAR, "worst", ",.0f"),
+    "daily_var": ("var", DAILY, "var", ",.0f"),
     "window": ("var", DAILY, "windows", ",.0f"),
     "worst_days": ("var", DAILY, "worst", ",.0f"),
     "tested_days": ("backtest_years", TESTED, "days", ",.0f"),
@@ -97,17 +101,38 @@ CELLS = {
     "expected": ("backtest_years", TESTED, "expected", ",.0f"),
     "rolling_weeks": ("equity_correlation", ROLLING, "weeks", ",.0f"),
     "band": ("equity_correlation", ROLLING, "band", ".2f"),
+    "whole_correlation": ("equity_correlation", "all weeks", "correlation", "+.2f"),
+    "whole_band": ("equity_correlation", "all weeks", "band", ".2f"),
+    "worst_weeks_count": ("equity_summary", WORST_WEEKS, "weeks", ",.0f"),
+    "worst_weeks_gains": ("equity_summary", WORST_WEEKS, "gains", ",.0f"),
+    "stocks_in_worst_weeks": ("equity_summary", WORST_WEEKS, "mean_wig20_pct", "+.1f"),
+    "bonds_in_worst_weeks": ("equity_summary", WORST_WEEKS, "mean_portfolio_pct", "+.2f"),
     "actual": ("explain", "actual result", "amount", ",.0f"),
     "unexplained": ("explain", "unexplained", "amount", ",.0f"),
+    "explain_limit": ("explain", "limit", "amount", ",.0f"),
     "curve_bonds": ("summary", "bonds on the curve", "number", ".0f"),
     "fixing_bp": ("summary", "largest difference from the fixing", "number", ".1f"),
+    "exact_fixing_bp": ("summary", "largest difference from the fixing", "number", ".2f"),
+    "compared_bonds": ("summary", "bonds compared with the fixing", "number", ".0f"),
     "reference_bp": ("summary", "average difference from the reference curve", "number", ".1f"),
+    "largest_reference_bp": (
+        "summary", "largest difference from the reference curve", "number", ".1f",
+    ),
     "compared_from": ("summary", "first year compared with the reference curve", "number", ".0f"),
     "compared_to": ("summary", "last year compared with the reference curve", "number", ".0f"),
     "curve_rise": ("summary", "rise of the curve", "number", ".1f"),
     "zero_shift": ("summary", "shift with a zero one-year result", "number", ".1f"),
     "roll_down_room": ("summary", "room from roll-down", "number", ".2f"),
+    "worst_month_loss": ("summary", "worst month, result", "number", ",.0f"),
+    "strongest_year": ("summary", "year with the highest correlation", "number", ".0f"),
+    "rest_correlation": ("summary", "correlation without this year", "number", "+.2f"),
+    "windows": ("summary", "52-week correlations", "number", ",.0f"),
+    "windows_by_chance": ("summary", "52-week correlations by chance", "number", ",.0f"),
 }
+
+# The number of tests on Checks, rounded down to fifty. The page cannot count them, so it is written
+# here, and test_page.py fails when there are fewer.
+TESTS = 500
 
 
 # --- Small helpers -------------------------------------------------------------------------------
@@ -166,6 +191,23 @@ def shape_errors(tables):
     return errors, round(float(f"{errors.mean():.1e}"))
 
 
+def worst_months_by_year(tables):
+    """How many of the results beyond the monthly VaR 95% ended in every year."""
+    periods = tables["var_periods"].loc[[MONTHLY[1]]]
+    return periods["windows"].groupby(periods["last_end"].str[:4]).sum()
+
+
+def worst_weeks_in_two_parts(tables):
+    """The worst weeks for stocks from the year that has most of them, and all the others.
+
+    Returns the year and the results of my bonds in both parts, in percent.
+    """
+    results, years = (tables["equity_worst"][name] for name in ("portfolio_pct", "date"))
+    years = years.str[:4]
+    year = years.mode()[0]
+    return year, results[years == year], results[years != year]
+
+
 # --- Are the sentences true? ---------------------------------------------------------------------
 
 
@@ -178,6 +220,7 @@ def claims(tables, portfolio):
     return (
         overview_claims(tables, portfolio) | portfolio_and_curve_claims(tables, portfolio)
         | scenario_claims(tables, portfolio) | one_year_claims(tables, portfolio)
+        | risk_claims(tables) | stock_claims(tables) | check_claims(tables, portfolio)
     )
 
 
@@ -302,6 +345,67 @@ def one_year_claims(tables, portfolio):
     }
 
 
+def risk_claims(tables):
+    """Sentences on Risk."""
+    by_year = worst_months_by_year(tables)
+    far = tables["var_periods"].loc[[FAR[1]], "last_end"].str[:4]
+    tested = tables["backtest_years"].loc["main"]
+    whole, years = tested.loc["all days"], single_years(tested)
+    # The number of failures is random. If every day had the same chance p, its standard deviation
+    # would be the square root of n * p * (1 - p).
+    chance = whole["expected"] / whole["days"]
+    deviation = math.sqrt(whole["expected"] * (1 - chance))
+    times_expected = years["exceedances"] / years["expected"]
+    return {
+        "the results beyond the VaR 99% all come from one year": far.nunique() == 1,
+        "most of the results beyond the VaR 95% come from one year":
+            by_year.max() > by_year.sum() / 2,
+        "the daily VaR failed about as often as it should":
+            abs(whole["exceedances"] - whole["expected"]) <= 2 * deviation,
+        "the daily VaR didn't fail evenly":
+            times_expected[years["exceedances"].idxmax()] >= 1.5 and times_expected.min() <= 0.5,
+    }
+
+
+def stock_claims(tables):
+    """Sentences on Bonds vs stocks."""
+    whole, facts = tables["equity_correlation"].loc["all weeks"], tables["summary"]["number"]
+    years = single_years(tables["equity_correlation"])
+    rest = facts["correlation without this year"]
+    _, in_year, others = worst_weeks_in_two_parts(tables)
+    return {
+        "the correlation of the whole history is above what could be chance":
+            whole["relation"] == "positive",
+        "most of the correlation comes from one year, and without it it's as good as zero":
+            rest < whole["correlation"] / 2 and abs(rest) < facts["band without this year"],
+        "in the worst weeks for stocks my bonds changed by almost nothing on average":
+            abs(tables["equity_summary"].at[WORST_WEEKS, "mean_portfolio_pct"]) < ALMOST_NOTHING,
+        "most of the worst weeks were in one year, and my bonds mostly lost in them":
+            len(in_year) > len(others) and (in_year > 0).sum() < len(in_year) / 2,
+        "in the other worst weeks my bonds gained every time":
+            len(others) > 0 and others.min() > 0,
+        "in the years that stand out bonds and stocks moved together":
+            not years["relation"].eq("negative").any(),
+    }
+
+
+def check_claims(tables, portfolio):
+    """Sentences on Checks, also the word "passed" in its table."""
+    facts, amount = tables["summary"]["number"], tables["explain"]["amount"]
+    longest = named_bonds(tables, portfolio)[LONGEST]
+    return {
+        "the yields of all my bonds fell in the real month":
+            tables["explain_bonds"]["yield_change"].min() > 0,
+        "my yields differ from the fixing only by its rounding":
+            facts["largest difference from the fixing"] <= summary.FIXING_ROUNDING_BP,
+        "the largest difference from an independent curve is within my limit":
+            facts["largest difference from the reference curve"] <= curve.LARGEST_LIMIT_BP,
+        "the unexplained part is within its limit": abs(amount["unexplained"]) <= amount["limit"],
+        "the curve ends with my longest bond":
+            facts["last point of the curve"] <= tables["pricing"].at[longest, "years_to_maturity"],
+    }
+
+
 def check_sentences(tables, portfolio):
     """Raise ValueError when a sentence is false for these data. A person has to change it."""
     wrong = [sentence for sentence, holds in claims(tables, portfolio).items() if not holds]
@@ -416,6 +520,32 @@ def tab_texts(tables, portfolio):
         "not_quoted": in_words(int(facts["bonds not quoted in March 2026"])),
         # One-year return
         "months_left": in_words(round(12 * (left - 1))),
+    }
+
+
+def later_texts(tables):
+    """The same for the tabs Risk, Bonds vs stocks and Checks."""
+    periods, dates = tables["var_periods"], tables["summary"]["date"]
+    near, far = periods.loc[[MONTHLY[1]]], periods.loc[[FAR[1]]]
+    year, in_year, others = worst_weeks_in_two_parts(tables)
+    return {
+        # Risk
+        "bad_periods": in_words(len(near)).capitalize(),
+        "far_periods": f"{in_words(len(far))} period{'' if len(far) == 1 else 's'}",
+        "far_year": far["last_end"].iloc[-1][:4],
+        "worst_months_year": worst_months_by_year(tables).idxmax(),
+        "worst_month": period(dates["worst month, first day"], dates["worst month, last day"]),
+        # Bonds vs stocks
+        "many_gains": show(equity.MANY_GAINS, ""),
+        "worst_weeks_year": year,
+        "weeks_in_year": in_words(len(in_year)).capitalize(),
+        "gained_in_year": in_words((in_year > 0).sum()),
+        "other_weeks": in_words(len(others)),
+        # Checks
+        "fixing_rounding": show(summary.FIXING_ROUNDING_BP, ""),
+        "largest_limit": show(curve.LARGEST_LIMIT_BP, ""),
+        "one_end_error": show(shape_errors(tables)[0].max(), ",.0f"),
+        "tests": f"{TESTS}+",
     }
 
 

@@ -59,6 +59,14 @@ def period(start, end):
     return f"{day(start, year=not same_year)} to {day(end)}"
 
 
+def months(start, end):
+    """Months of a period: June 2022, Oct to Nov 2021, or Dec 2022 to Jan 2023."""
+    start, end = pd.Timestamp(start), pd.Timestamp(end)
+    if (start.year, start.month) == (end.year, end.month):
+        return f"{start:%B %Y}"
+    return f"{start:{'%b' if start.year == end.year else '%b %Y'}} to {end:%b %Y}"
+
+
 def listed(names):
     """Names in one phrase: A, or A and B, or A, B and C."""
     *first, last = names

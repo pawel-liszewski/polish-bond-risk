@@ -213,14 +213,17 @@ def march_split(bund, spread):
     )
 
 
-def correlation_bars(years, band):
+def correlation_bars(years, band, zero=93, scale=170):
     """Correlation with stocks for every year. The grey band is where it could be chance.
 
-    years: list of (year, correlation, relation from ``equity.relation``), band: for one full year.
-    Red is above the band, where bonds lose together with stocks, and blue is below it.
+    years: list of (year, correlation, relation from ``equity.relation``), band: for one full year,
+    zero, scale: height of the zero line and of a correlation of 1 in pixels, larger on Bonds vs
+    stocks. Red is above the band, where bonds lose together with stocks, and blue is below it.
+    A very strong correlation makes the scale smaller, so that its number stays on the drawing.
     """
-    zero, scale = 93, 170  # pixels: height of the zero line and of a correlation of 1
     colors = {"positive": LOSS, "negative": GAIN}
+    largest, smallest = (max(sign * rho for _, rho, _ in years) for sign in (1, -1))
+    scale = min(scale, (zero - 6) / max(largest, 0.01), 0.65 * zero / max(smallest, 0.01))
     bars, captions, spoken = "", "", []
     for number, (year, rho, relation) in enumerate(years):
         height, written = scale * abs(rho), show(rho, "+.2f")

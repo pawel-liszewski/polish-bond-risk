@@ -52,6 +52,14 @@ def test_correlation_bars():
     assert "The grey band runs from −0.20 to +0.20." in drawn
 
 
+def test_correlation_bars_shrink_to_stay_on_the_drawing():
+    # The zero line is at 93, so there are 87 pixels above it and 0.65 x 93 = 60.45 below it.
+    drawn = charts.correlation_bars([("2021", 0.87, "positive")], band=0.2)
+    assert values(drawn, "height") == [40, 87]  # 100 pixels for 1
+    drawn = charts.correlation_bars([("2021", -0.6045, "negative")], band=0.2)
+    assert values(drawn, "height") == [40, 60.5]
+
+
 # --- The panel -----------------------------------------------------------------------------------
 
 

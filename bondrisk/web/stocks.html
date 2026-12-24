@@ -1,0 +1,51 @@
+<section class="field pad">
+<div class="wrap headline">
+<h1 class="h1">I can’t say these bonds protect you when stocks fall.</h1>
+<p class="sub">The black shape is the <button type="button" class="tb" data-term="rho">correlation</button> of weekly changes with WIG20 over the past $rolling_weeks weeks. In $windows_by_chance of $windows weeks it sits in the white band, where it could be chance.</p>
+</div>
+<div class="wrap"><div class="rolling">
+$rolling_hill
+</div></div>
+</section>
+
+<section class="ground pad">
+<div class="wrap rolling-years" aria-hidden="true">$rolling_years</div>
+<div class="wrap kpis">
+<div><div class="kn"><button type="button" class="tb" data-term="rho">Since $history_year</button></div><div class="kv">$whole_correlation</div><div class="kt">Above the $whole_band that could be chance, but most of it comes from $strongest_year.</div></div>
+<div><div class="kn">Ten worst weeks for stocks</div><div class="kv">$worst_weeks_gains of $worst_weeks_count</div><div class="kt">That’s how often my bonds gained.</div></div>
+<div><div class="kn">Stocks in those weeks</div><div class="kv">$stocks_in_worst_weeks%</div><div class="kt">WIG20, on average.</div></div>
+<div><div class="kn">My bonds in those weeks</div><div class="kv">$bonds_in_worst_weeks%</div><div class="kt">On average, almost nothing.</div></div>
+</div>
+</section>
+
+<main class="pad"><div class="wrap grid">
+<div class="col">
+<div class="o1">
+<h2 class="h2">The ten worst weeks don’t settle it</h2>
+<p class="lead">Before counting I set a rule: at least $many_gains gains out of $worst_weeks_count and a positive average would mean my bonds usually protect. I got $worst_weeks_gains gains and an average of $bonds_in_worst_weeks%.</p>
+<div class="scroll"><table class="t" style="min-width: 680px">
+<thead><tr>
+<th scope="col" style="width: 32%">Which weeks</th>
+<th scope="col" class="with-bar" style="width: 28%">Weeks with a gain on bonds</th>
+<th scope="col" class="hp" style="width: 12%">Share</th>
+<th scope="col" style="width: 14%">Bonds, average</th>
+<th scope="col" class="hp" style="width: 14%">WIG20, average</th>
+</tr></thead>
+<tbody>
+$week_rows
+</tbody></table></div>
+<p class="cap under">$weeks_in_year of the ten weeks were in $worst_weeks_year, and my bonds gained in $gained_in_year of them. In the other $other_weeks they gained every time. I noticed this after counting, so it isn’t a test.</p>
+</div>
+
+<div class="o3">
+<div class="panel"><h2 class="h2">In $standing_out they moved together</h2>
+<p class="lead">Bonds and stocks tended to rise and fall in the same weeks. In the other years the <button type="button" class="tb" data-term="rho">correlation</button> is too close to zero to say anything.</p>
+$correlation_years</div>
+<div class="notes">
+<div><h3 class="h3">How to read it</h3><p>Above the band bonds and stocks moved the same way, below it the opposite way. Inside the band it could be chance.</p></div>
+<div><h3 class="h3">What it doesn’t tell you</h3><p>The number for the whole period comes mostly from $strongest_year. Without that year it’s $rest_correlation, as good as zero. These numbers also don’t say why bonds and stocks move together.</p></div>
+</div>
+<p class="next"><button type="button" class="btn" data-tab="checks">Next: checks</button></p>
+</div>
+</div>
+</div></main>

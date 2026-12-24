@@ -1,0 +1,68 @@
+<section class="field pad">
+<div class="wrap headline">
+<h1 class="h1">One real month earned PLN $actual. My model explained all but PLN&nbsp;$unexplained.</h1>
+<p class="sub">From $explain_period yields fell and the portfolio gained. I split the gain into its sources (a <button type="button" class="tb" data-term="pl">P&amp;L explain</button>). The red line is the part my model can’t explain.</p>
+</div>
+<div class="wrap">
+$result_stairs
+</div>
+</section>
+
+<section class="ground pad">
+<div class="wrap part-names" aria-hidden="true">$part_names</div>
+<div class="wrap kpis">
+<div><div class="kn"><button type="button" class="tb" data-term="bp">My yields vs the official fixing</button></div><div class="kv">$fixing_bp bp</div><div class="kt">The biggest difference for bonds with over a year left.</div></div>
+<div><div class="kn"><button type="button" class="tb" data-term="boot">My curve vs an independent one</button></div><div class="kv">$reference_bp bp</div><div class="kt">The average difference from $compared_from to $compared_to years.</div></div>
+<div><div class="kn"><button type="button" class="tb" data-term="bt">Backtest of the daily VaR</button></div><div class="kv">$exceeded vs $expected</div><div class="kt">Days with a loss bigger than the VaR, and how many I expected.</div></div>
+<div><div class="kn">Automated tests</div><div class="kv">$tests</div><div class="kt">All pass. On GitHub some are skipped, because the prices aren’t public.</div></div>
+</div>
+</section>
+
+<main class="pad"><div class="wrap grid">
+<div class="col">
+<div class="o1">
+<h2 class="h2">What I checked and what came out</h2>
+<p class="lead">I set the limits for the curve and the real month before I saw the results.</p>
+<div class="scroll"><table class="t" style="min-width: 680px">
+<thead><tr>
+<th scope="col" style="width: 38%">Check</th>
+<th scope="col" style="width: 25%">What came out</th>
+<th scope="col" class="hp" style="width: 23%">Limit</th>
+<th scope="col" style="width: 14%">Verdict</th>
+</tr></thead>
+<tbody>
+<tr><th scope="row">My yields<div>vs the official fixing, $compared_bonds bonds with over a year left</div></th>
+<td>$exact_fixing_bp bp at most<div class="phone">Limit: $fixing_rounding bp, the rounding of the fixing</div></td>
+<td class="hp">$fixing_rounding bp, the rounding of the fixing</td><td>$passed</td></tr>
+<tr><th scope="row">My curve<div>vs an independent curve, $compared_from to $compared_to years</div></th>
+<td>$reference_bp bp on average, $largest_reference_bp at most<div class="phone">Limit: $average_limit on average, $largest_limit at most</div></td>
+<td class="hp">$average_limit on average, $largest_limit at most</td><td>$passed</td></tr>
+<tr><th scope="row">Quick formula<div>duration and <button type="button" class="tb" data-term="conv">convexity</button> vs full repricing</div></th>
+<td>within PLN $formula_error for moves up to 2 pp, off by $one_end_error when one end moves<div class="phone">No limit set</div></td>
+<td class="hp">no limit set</td><td>$partly</td></tr>
+<tr><th scope="row">Daily VaR<div><button type="button" class="tb" data-term="bt">backtest</button> on $tested_days days</div></th>
+<td>a bigger loss on $exceeded days, $most_exceeded of them in $most_exceeded_year<div class="phone">Limit: about $expected days</div></td>
+<td class="hp">about $expected days</td><td>$partly</td></tr>
+<tr><th scope="row">One real month<div><button type="button" class="tb" data-term="pl">P&amp;L explain</button>, $explain_period</div></th>
+<td>PLN $unexplained unexplained<div class="phone">Limit: PLN $explain_limit</div></td>
+<td class="hp">PLN $explain_limit</td><td>$passed</td></tr>
+<tr><th scope="row">The main results<div>recalculated with separate code</div></th>
+<td>differences under PLN 0.01<div class="phone">Limit: PLN 0.01</div></td>
+<td class="hp">PLN 0.01</td><td>$passed</td></tr>
+</tbody></table></div>
+</div>
+
+<div class="o3">
+<div class="panel"><h2 class="h2">What’s still weak</h2>
+<ul class="weak">
+<li>My history starts in $history_year, so the risk model knows only a few years. Most of its bad results come from $worst_months_year.</li>
+<li>My longest bond repays in $longest_month $longest_year. The curve ends there, at $longest_years years, so I have no 10-year rate of my own.</li>
+<li>One real month is only one example. It ended with a gain, so it doesn’t test the VaR.</li>
+<li>The PLN $unexplained is small partly because I read the change in yields from the same bond prices I’m explaining.</li>
+<li>I’ve never bought this portfolio. I leave out tax, trading costs and interest on coupons.</li>
+<li>I don’t model default. I assume the state pays everything on time.</li>
+</ul></div>
+<p class="next"><button type="button" class="btn" data-tab="overview">Back to the overview</button></p>
+</div>
+</div>
+</div></main>

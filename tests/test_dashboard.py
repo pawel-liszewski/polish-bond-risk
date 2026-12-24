@@ -56,7 +56,10 @@ CONSTANT_PHRASES = [
     "VaR 95%", "95 out of 100", "95 lose less than", "100 months", "100 simulated months",
     "other five months", "worst five months", "past 250 days", "× 13 / 251", "ten worst weeks",
     "52 weeks", "between −0.28 and +0.28", "from −0.28 to +0.28", "limit at 5",
-    "from 27 February to 31 March",
+    "from 27 February to 31 March", "worst five percent", "worst 5%", "red 5%", "VaR 99%",
+    "last 250 days", "about 13 a year", "One month, 95%", "One month, 99%", "One day, 95%",
+    "52-week", "Ten worst weeks", "of 10", "at least 8 gains", "of the ten weeks",
+    "5 on average, 15 at most", "0.5 bp, the rounding of the fixing", "PLN 0.01",
     # formulas and definitions
     "(1 + ", "s1", "s2", "+1 means two things", "−1 always the opposite way", "differ by 1 ",
     "Two ways to lend for two years", "for two years", "Two years at", "one year at",
@@ -66,14 +69,19 @@ CONSTANT_PHRASES = [
     "The one yearly rate", "What one", "from one bond", "one bond at a time", "adds one rate",
     "adds one point", "is one payment", "so one in", "the last one", "independent one",
     "one for each separate year", "one by one", "only one end", "each one is", "the black one",
+    "one end moves", "Result of one month", "This one I can test", "The monthly one",
+    "only one example",
     # words of the sentences on Portfolio, Scenarios and One-year return
     "two longest bonds", "The two bars", "three sources", "Once the yield", "crosses zero",
     "zero at about",
+    # words of the sentences on Bonds vs stocks and Checks
+    "close to zero", "good as zero", "curve, 2 to",
 ]
 # Labels that are constant as a whole
 CONSTANT_LABELS = {
     "0", "1", "+1", "−1", "−2−10+1+2", "−3−2−10+1+2+3", "now5 years10", "100%", "5 lose more",
     "2", "4", "6", "One year",  # years on the axis of the curve and the first number under it
+    f"{texts.TESTS}+",  # test_page.py counts the tests
 }
 
 NO_MORE_DIGITS = r"(?![.,]?\d)"  # "1,000" is constant, but in 1,000.72 it is a part of a price
@@ -135,6 +143,9 @@ SOURCES = {
     "tab-curve": "curve_yearly discounted summary",
     "tab-scenarios": "scenarios scenarios_grid spread risk summary",
     "tab-return": "returns returns_grid break_even summary",
+    "tab-risk": "var var_periods backtest_years summary",
+    "tab-stocks": "equity_correlation equity_summary summary",
+    "tab-checks": "explain summary backtest_years scenarios pricing",
     "hm": "scenarios_grid", "bars": "scenarios_grid pricing risk", "hill": "curve_yearly",
     "strip": "scenarios_grid", "t": "risk pricing scenarios_grid", "o1": "risk",
     "pair": "scenarios spread equity_correlation", "checks": "summary backtest_years explain",
@@ -204,8 +215,18 @@ def worked_out(built):
     known.add(f"{float(f'{(steeper + flatter) / 2:.1e}'):,.0f}")
     known.add(f"{12 * (tables['pricing'].at[bonds.index[0], 'years_to_maturity'] - 1):.0f}")
 
+    # Risk: the axis in thousands, the periods and the days of the worst month
+    known |= {"25", "50"}
+    periods = tables["var_periods"]
+    known |= {str(len(periods.loc[[level]])) for level in (95, 99)}
+    for day in pd.to_datetime(dates[["worst month, first day", "worst month, last day"]]):
+        known.add(str(day.day))
+
     # counts
     weeks = tables["equity_worst"]["portfolio_pct"]
+    weeks.index = tables["equity_worst"]["date"].str[:4]
+    known |= {str(count) for _, year in weeks.groupby(level=0) for count in
+              (len(year), 10 - len(year), (year > 0).sum())}
     return known | {str((weeks > 0).sum()), str((weeks < 0).sum())}
 
 
@@ -285,6 +306,7 @@ def test_descriptions_for_screen_readers(built):
     results = built.tables["returns_grid"]["result"]
     moves = zip(["−3 pp", "−2 pp", "−1 pp", "no move", "+1 pp", "+2 pp", "+3 pp"], range(-3, 4))
     spoken = [text for names, text in built.page.texts if "sr" in names]
+    assert spoken.pop() == spoken[1]  # the correlation by year is also on Bonds vs stocks
     assert spoken == [
         "The curve today: " + ", ".join(
             f"{year} year{'' if year == 1 else 's'} {rate:.2f}%" for year, rate in rates.items()
@@ -600,11 +622,11 @@ def test_all_gaps_are_filled(first):
         gaps |= set(Template(path.read_text(encoding="utf-8")).get_identifiers())
     ready = texts.cell_texts(first.tables, first.portfolio)
     ready |= texts.other_texts(first.tables, first.portfolio)
-    ready |= texts.tab_texts(first.tables, first.portfolio)
+    ready |= texts.tab_texts(first.tables, first.portfolio) | texts.later_texts(first.tables)
     assert ready.keys() <= gaps  # no text is prepared without a place on the page
     assert "$" not in "".join(first.page.sentences())
-    with pytest.raises(KeyError, match="title"):
-        dashboard.fill("later.html", {})
+    with pytest.raises(KeyError, match="tone"):  # the first gap of the template
+        dashboard.fill("page.html", {})
 
 
 def test_command_calculates_everything_again(first, tmp_path, monkeypatch, capsys):

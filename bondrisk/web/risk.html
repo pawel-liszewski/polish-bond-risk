@@ -1,0 +1,54 @@
+<section class="field pad">
+<div class="wrap headline">
+<h1 class="h1">In 95 out of 100 months I’d lose less than PLN&nbsp;$var_95.</h1>
+<p class="sub">I ran today’s portfolio through $months monthly yield changes since $history_year. In the worst five months out of a hundred the average loss was PLN $es_95.</p>
+</div>
+<div class="wrap"><div class="months">
+$month_hill
+</div></div>
+</section>
+
+<section class="ground pad">
+<div class="wrap result-axis" aria-hidden="true">$month_axis</div>
+<div class="wrap about">Result of one month, in PLN thousand. The higher the hill, the more months ended there.</div>
+<div class="wrap kpis">
+<div><div class="kn"><button type="button" class="tb" data-term="var">Monthly VaR 95%</button></div><div class="kv">PLN $var_95</div><div class="kt">$var_95_pct% of the portfolio.</div></div>
+<div><div class="kn"><button type="button" class="tb" data-term="es">Expected shortfall</button></div><div class="kv">PLN $es_95</div><div class="kt">The average of the worst 5%.</div></div>
+<div><div class="kn"><button type="button" class="tb" data-term="var">Monthly VaR 99%</button></div><div class="kv">PLN $var_99</div><div class="kt">From the $worst_months_99 worst results, all in $far_periods of $far_year.</div></div>
+<div><div class="kn"><button type="button" class="tb" data-term="var">Daily VaR 95%</button></div><div class="kv">PLN $daily_var</div><div class="kt">From the last $window days. This one I can test.</div></div>
+</div>
+</section>
+
+<main class="pad"><div class="wrap grid">
+<div class="col">
+<div class="o1">
+<h2 class="h2">The daily VaR failed about as often as it should, but not evenly</h2>
+<p class="lead">Every day I set the VaR from the past $window days and check the next day against it. In this <button type="button" class="tb" data-term="bt">backtest</button> it failed on $exceeded days and I expected $expected. But $most_exceeded of them were in $most_exceeded_year.</p>
+<div class="cap above">Days with a loss bigger than the daily VaR</div>
+$failure_bars
+</div>
+
+<div class="o3">
+<div class="panel"><h2 class="h2">$bad_periods bad periods make up the whole red tail</h2>
+<p class="lead">The $worst_months worst results overlap, and most of them come from $worst_months_year. The single worst month, from $worst_month, would cost PLN $worst_month_loss.</p>
+<div class="cap above">How many of the $worst_months ended in each period</div>
+$period_bars</div>
+<div class="panel"><h2 class="h2">The average month in the red part costs PLN $es_95</h2>
+<div class="scroll"><table class="t" style="min-width: 460px">
+<thead><tr>
+<th scope="col" style="width: 24%">Horizon and level</th>
+<th scope="col" class="with-bar" style="width: 30%" data-term="var"><button type="button" class="tb" data-term="var">VaR, PLN</button></th>
+<th scope="col" class="with-bar" style="width: 30%" data-term="es"><button type="button" class="tb" data-term="es">Expected shortfall, PLN</button></th>
+<th scope="col" class="hp" style="width: 16%">VaR, % of value</th>
+</tr></thead>
+<tbody>
+$level_rows
+</tbody></table></div></div>
+<div class="notes">
+<div><h3 class="h3">How to read it</h3><p>The dashed line is the VaR. Everything to its left is the red 5%, and the average of that part is the expected shortfall.</p></div>
+<div><h3 class="h3">What it doesn’t tell you</h3><p>If something hasn’t happened since $history_year, it isn’t in here. The backtest checks only the daily VaR. The monthly one I can’t test properly on so few separate months.</p></div>
+</div>
+<p class="next"><button type="button" class="btn" data-tab="stocks">Next: bonds vs stocks</button></p>
+</div>
+</div>
+</div></main>

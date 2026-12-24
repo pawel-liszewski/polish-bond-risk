@@ -51,25 +51,36 @@ def quotes(table, spot_curve, day, settlement, largest_difference_bp):
     return table
 
 
-def markets(start, end, seed, relation, march):
+def markets(start, end, seeds, storm, relation):
     """Random yields of Polish bonds and values of a stock index, with a holiday every 25 days.
 
-    relation: for chosen years, how closely stocks follow bonds (1 always together, -1 always the
-    opposite way), march: by how many pp yields rise every day in March 2026.
+    seeds: of the random numbers, one for yields and one for stocks, storm: a year with large moves,
+    in which yields rise in spring and in autumn and fall back in summer and in December,
+    relation: for chosen years, how closely stocks follow bonds (1 always together, 0 not at all).
+
+    As in the real data, one bad year makes most of the losses, of the failures of the daily VaR and
+    of the correlation with stocks. Many sentences on the page say so.
     """
-    dates, rng = pd.bdate_range(start, end), np.random.default_rng(seed)
+    dates = pd.bdate_range(start, end)
     needed = dates.isin(pd.to_datetime([*var.JUMP_DAYS, *scenarios.MARCH_2026, end]))
     dates = dates[needed | (np.arange(len(dates)) % 25 != 9)]
-    shocks = rng.normal(0, 1, len(dates))
-    rises = (dates > scenarios.MARCH_2026[0]) & (dates <= scenarios.MARCH_2026[1])
+    days, stormy = len(dates), dates.year == storm
+    trend = 0.03 * (stormy & dates.month.isin([3, 4, 9, 10]))
+    trend -= 0.03 * (stormy & dates.month.isin([6, 7, 12]))
+    trend += 0.015 * ((dates > scenarios.MARCH_2026[0]) & (dates <= scenarios.MARCH_2026[1]))
+
+    rng = np.random.default_rng(seeds[0])
+    shocks = rng.normal(size=days)  # common to all maturities, and in some years to stocks
     yields = pd.DataFrame({"date": dates})
     for tenor in data.PL_TENORS:
-        moves = 0.055 * shocks + march * rises + rng.normal(0, 0.015, len(dates))
-        yields[tenor] = (4 + np.cumsum(moves)).round(4)
+        moves = np.where(stormy, 0.08, 0.045) * shocks + trend + rng.normal(0, 0.015, days)
+        yields[tenor] = (5 + np.cumsum(moves)).round(4)
+
     follows = pd.Series(dates.year).map(relation).fillna(0).to_numpy()
-    own = rng.normal(0, 1, len(dates))
-    stocks = 0.012 * (np.sqrt(1 - follows**2) * own - follows * shocks)
-    return yields, pd.DataFrame({"date": dates, "close": (2000 * np.cumprod(1 + stocks)).round(2)})
+    own = np.random.default_rng(seeds[1]).normal(size=days)
+    stocks = np.sqrt(1 - follows**2) * own - follows * shocks
+    closes = 2000 * np.cumprod(1 + np.where(stormy, 0.015, 0.011) * stocks)
+    return yields, pd.DataFrame({"date": dates, "close": closes.round(2)})
 
 
 def bunds(before, after):
@@ -86,7 +97,9 @@ def first_set():
     """The real portfolio (it is public) on an invented day in 2027."""
     portfolio = data.load_portfolio()
     table = pd.concat([portfolio, bonds(FIRST_CURVE_BONDS)])
-    yields_pl, wig20 = markets("2021-01-04", "2027-02-04", 5, {2022: 0.6, 2024: -0.6}, 0.03)
+    yields_pl, wig20 = markets(
+        "2021-01-04", "2027-02-04", (1, 13809), 2023, {2022: 0.6, 2023: 0.6}
+    )
     return {
         "portfolio": portfolio,
         "quotes": quotes(
@@ -113,16 +126,18 @@ def second_set():
     """Another portfolio, another day, a shorter curve and a history that starts a year later."""
     portfolio = bonds(SECOND_PORTFOLIO).assign(quantity=40)
     table = pd.concat([portfolio, bonds(SECOND_CURVE_BONDS)])
-    yields_pl, wig20 = markets("2022-01-03", "2026-04-22", 16, {2023: 0.7, 2025: 0.6}, 0.035)
+    yields_pl, wig20 = markets(
+        "2022-01-03", "2026-04-22", (4, 13147), 2024, {2024: 0.5, 2025: 0.45}
+    )
     return {
         "portfolio": portfolio,
         "quotes": quotes(
             table, ([0.4, 1, 2, 4, 6, 9], [0.053, 0.056, 0.0595, 0.0648, 0.0663, 0.0697]),
-            "2026-04-22", "2026-04-24", 0.7,
+            "2026-04-22", "2026-04-24", 0.3,
         ),
         "new_quotes": quotes(
-            table, ([0.4, 1, 2, 4, 6, 9], [0.052, 0.0545, 0.0585, 0.0648, 0.0666, 0.0695]),
-            "2026-05-14", "2026-05-18", 0.7,
+            table, ([0.4, 1, 2, 4, 6, 9], [0.052, 0.0545, 0.0585, 0.0636, 0.0660, 0.0692]),
+            "2026-05-14", "2026-05-18", 0.3,
         ),
         "yields_pl": yields_pl,
         "yields_de": bunds(2.48, 2.71),

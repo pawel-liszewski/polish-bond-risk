@@ -1,4 +1,4 @@
-"""The tabs Portfolio, Yield curve, Scenarios and One-year return.
+"""All tabs except Overview.
 
 First the charts, on numbers small enough to check by hand. Then the finished pages: every sentence
 and every cell with a result is written here once more, from other tables than the page uses
@@ -12,9 +12,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bondrisk import tabs, words
+from bondrisk import pricing, tabs, words
 from test_charts import colors, values
-from test_dashboard import WHOLE, by_maturity, html_of, number, numbers
+from test_dashboard import MONTH, WHOLE, by_maturity, html_of, number, numbers
 
 LAST_SCENARIOS = ["bear steepening", "bear flattening"]
 
@@ -130,6 +130,112 @@ def test_source_bar():
     drawn = tabs.source_bar(1200.0, 200.0, 600.0)
     assert values(drawn, "flex") == [60, 10, 30]
     assert 'aria-label="Coupons 1,200, pull to par 200, roll-down 600."' in drawn
+
+
+def test_month_hill():
+    # Ranges of 5,000 from -10,000 to 10,000 with 1, 2, 4 and 1 results: 67 pixels for one.
+    results = [-9000.0, -3000.0, -1000.0, 0.0, 1.0, 2.0, 4999.0, 5001.0]
+    counts, low = tabs.month_ranges(results)
+    assert (counts.tolist(), low) == ([1, 2, 4, 1], -10000)
+    drawn = tabs.month_hill(results, limit=2500.0, worst=2)
+    black, red, dashed = paths(drawn)
+    assert black == (
+        "M-2400 286 H0 V219 H50 V152 H100 V18 H150 V219 H200 V286 H2600 V700 H-2400 Z"
+    )
+    assert red == "M0 286 V219 H50 V152 H75 V286 Z"  # up to VaR, in the middle of the second range
+    assert dashed == "M75 70 L75 286"
+    assert colors(drawn) == ["on", "loss"]
+    assert values(drawn, "left") == [37.5]
+    assert values(drawn, "width") == [30.2]  # the caption that ends before the line
+    assert ">VaR 95%</button><br><strong>−2,500</strong>" in drawn
+    assert "Red is the worst 5%, 2 of 8 results" in drawn
+    assert "Distribution of 8 simulated monthly results" in drawn
+
+
+def test_axis_of_the_months():
+    axis = tabs.month_axis([-52000.0, 48000.0])  # from -55,000 to 50,000
+    assert re.findall(r'<div([^>]*) style="left: ([\d.]+)%">([^<]+)<', axis) == [
+        (' class="first"', "4.8", "−50"), ("", "28.6", "−25"), ("", "52.4", "0"),
+        ("", "76.2", "+25"), (' class="last"', "100", "+50"),
+    ]
+    assert re.findall(r">([^<]+)<", tabs.month_axis([-9000.0, 26000.0])) == ["0", "+25"]
+
+
+def test_failure_bars():
+    years = [("2024", 14, 12.9), ("2025", 7, 7.5), ("2026", 6, 5.8)]
+    drawn = tabs.failure_bars(years, 13, pd.Timestamp("2026-11-20"))
+    assert values(drawn, "height") == [196, 98, 84]  # the worst year has 196 pixels
+    assert values(drawn, "bottom") == [201, 103, 89, 182]  # numbers 5 pixels higher, 13 days
+    assert colors(drawn, "background") == ["accent", "quiet", "accent"]  # 6 is more than 5.8
+    assert re.findall(r">([^<\n]+)<", drawn) == [
+        "14", "7", "6", "expected: about 13 a year", "2024", "2025", "2026 to Nov",
+    ]
+    assert "daily VaR: 2024 14, 2025 7, 2026 to Nov 6. I expected about 13 a year." in drawn
+
+
+def test_period_bars():
+    drawn = tabs.period_bars([("2022-06-14", "2022-06-21", 5), ("2022-10-07", "2022-11-04", 20)])
+    assert values(drawn, "width") == [25, 100]
+    assert re.findall(r">([^<]+)<", drawn) == ["June 2022", "5", "Oct to Nov 2022", "20"]
+
+
+def test_rolling_hill():
+    dates = pd.Series(pd.to_datetime(["2022-01-01", "2022-01-11", "2022-03-22", "2022-04-11"]))
+    drawn = tabs.rolling_hill(dates, [0.1, 0.5, -0.2, 0.0], band=0.3)  # 270 pixels for 1
+    hill, zero = paths(drawn)
+    assert hill == "M0 196 L0 169 L60 61 L480 250 L600 196 L600 196 Z"  # 6 for every day
+    assert zero == "M0 196 L600 196"
+    # The band, the highest window, the lowest one and the caption inside the band
+    assert values(drawn, "top") == [115, 31.7, 254.7, 252]
+    assert values(drawn, "right") == [91.2, 17.5]
+    assert values(drawn, "height") == [162]
+    assert re.findall(r">([^<\n]+)<", drawn) == [
+        "+0.50", "Jan 2022", "−0.20", " Mar 2022", "could be chance",
+    ]
+    assert "from January 2022 to April 2022" in drawn
+
+
+def test_rolling_hill_shrinks_to_stay_on_the_drawing():
+    dates = pd.Series(pd.to_datetime(["2022-01-01", "2022-01-11", "2022-01-21"]))
+    above, _ = paths(tabs.rolling_hill(dates, [0.0, 0.95, 0.0], band=0.3))
+    assert above == "M0 196 L0 196 L300 6 L600 196 L600 196 Z"  # 200 pixels for 1
+    below, _ = paths(tabs.rolling_hill(dates, [0.0, -0.8, 0.0], band=0.3))
+    assert below == "M0 196 L0 196 L300 276 L600 196 L600 196 Z"  # 100 pixels for 1
+
+
+def test_years_under_the_rolling_correlation():
+    dates = pd.Series(pd.to_datetime(["2022-05-22", "2022-09-01", "2023-07-31"]))  # 435 days
+    drawn = tabs.rolling_years(dates)
+    assert re.findall(r"left: ([\d.]+)%\">(\d+)<", drawn) == [("9.2", "2022"), ("93.1", "2023")]
+    # A year without 1 July on the chart has no caption.
+    dates = pd.Series(pd.to_datetime(["2022-07-02", "2023-06-30"]))
+    assert tabs.rolling_years(dates) == ""
+
+
+def test_result_stairs():
+    # Levels 0, 200, 300, 250, 1000 and 1180, so the scale is 0.2 pixels for PLN 1.
+    drawn = tabs.result_stairs([200.0, 100.0, -50.0, 750.0], 180.0, 1180.0)
+    assert values(drawn, "height") == [40, 20, 10, 150, 36, 236]
+    assert values(drawn, "bottom") == [0, 44, 40, 64, 50, 64, 50, 204, 200, 240, 0, 240]
+    assert re.findall(r">([^<]+)<", drawn) == ["200", "100", "−50", "750", "180", "1,180"]
+    steps = re.findall(r'<div><div(?: class="(\w+)")? style', drawn)
+    assert steps == ["", "", "", "", "rest", "whole"]  # red is what the model missed
+    assert (
+        "In PLN: accrued interest 200, pull to par 100, roll-down −50, change in yields 750, "
+        "unexplained 180, real result 1,180." in drawn
+    )
+    # A part that is too small to see has 3 pixels, and a negative one goes down.
+    small = tabs.result_stairs([500.0, 0.0, 0.0, 690.0], -10.0, 1180.0)
+    assert values(small, "height")[-2:] == [3, 234]
+    assert values(small, "bottom")[-4:-2] == [234, 241]
+    with pytest.raises(ValueError):  # a part is missing
+        tabs.result_stairs([200.0, 100.0], 0.0, 300.0)
+
+
+def test_verdicts():
+    passed, partly = tabs.verdict("passed"), tabs.verdict("partly")
+    assert passed.endswith("</svg>passed</span>") and partly.endswith("</svg>partly</span>")
+    assert "l2.5 2.5" in passed and "l2.5 2.5" not in partly  # the tick
 
 
 # --- Sentences and tables on the finished pages --------------------------------------------------
@@ -380,6 +486,236 @@ def test_one_year_return(built):
     assert marked_rows(built, "return") == [longest]
 
 
+def worst_of(results, share):
+    """The worst results from the smallest one. share: 0.05 for the 95% level."""
+    return sorted(results)[:int(len(results) * share + 0.5)]
+
+
+def test_risk(built):
+    months = pd.read_csv(built.folder / "var_results.csv")
+    results, value = months["result"], built.tables["risk"].at[WHOLE, "value"]
+    worst, far = worst_of(results, 0.05), worst_of(results, 0.01)
+    limit, average = -worst[-1], -sum(worst) / len(worst)
+    daily = built.tables["var"].loc[("daily, last 250 days", 95)]
+
+    # Bad months are in one period when they end less than 21 trading days apart.
+    def periods(limit):
+        places = months.index[results <= limit]
+        return np.split(places, np.flatnonzero(np.diff(places) >= 21) + 1)
+
+    near, distant = periods(worst[-1]), periods(far[-1])
+    bad_years = months.loc[results <= worst[-1], "date"].str[:4].value_counts()
+    names, counts = [], [len(period) for period in near]
+    for period in near:
+        first, last = (pd.Timestamp(months.at[place, "date"]) for place in (period[0], period[-1]))
+        if first.month == last.month:
+            names.append(f"{last:%B %Y}")
+        else:
+            names.append(f"{first:%b} to {last:%b %Y}")  # no period here has two years
+
+    days = built.inputs["yields_pl"]["date"]
+    last_day = pd.Timestamp(months.at[results.idxmin(), "date"])
+    first_day = days[days[days == last_day].index[0] - 21]
+
+    tested = pd.read_csv(built.folder / "backtest.csv")
+    failed = tested.groupby(tested["date"].str[:4])["exceeded"].sum()
+    in_words = words.in_words(failed.max())
+    until = f"{failed.index[-1]} to {pd.Timestamp(tested['date'].iloc[-1]):%b}"
+    years = [*failed.index[:-1], until]
+    history = f"{days.iloc[0]:%Y}"
+    edges = range(int(results.min() // 5000), int(-(-results.max() // 5000)) + 1)
+    axis = [words.show(5 * edge, "+.0f") for edge in edges if edge % 5 == 0]
+    count = words.in_words(len(distant))
+
+    check(built, "risk", [
+        f"In 95 out of 100 months I’d lose less than PLN {limit:,.0f}. | I ran today’s portfolio "
+        f"through {len(results):,} monthly yield changes since {history}. In the worst five months "
+        f"out of a hundred the average loss was PLN {average:,.0f}.",
+        f"Distribution of {len(results):,} simulated monthly results, with the worst five percent "
+        "in red",
+        f"VaR 95% | −{limit:,.0f}",
+        f"Red is the worst 5%, {len(worst)} of {len(results):,} results",
+        " | ".join([*axis, "Result of one month, in PLN thousand."]),
+        f"Monthly VaR 95% | PLN {limit:,.0f} | {100 * limit / value:.1f}% of the portfolio.",
+        f"Expected shortfall | PLN {average:,.0f} | The average of the worst 5%.",
+        f"Monthly VaR 99% | PLN {-far[-1]:,.0f} | From the {len(far)} worst results, all in "
+        f"{count} period{'s' if len(distant) > 1 else ''} of "
+        f"{months.at[distant[0][0], 'date'][:4]}.",
+        f"Daily VaR 95% | PLN {daily['var']:,.0f} | From the last 250 days. This one I can test.",
+        "Every day I set the VaR from the past 250 days and check the next day against it. In this "
+        f"backtest it failed on {failed.sum()} days and I expected {len(tested) * 13 / 251:.0f}. "
+        f"But {in_words} of them were in {failed.idxmax()}.",
+        "Days with a loss bigger than the daily VaR: "
+        + ", ".join(f"{year} {days}" for year, days in zip(years, failed))
+        + ". I expected about 13 a year.",
+        " | ".join([*map(str, failed), "expected: about 13 a year", *years]),
+        f"{words.in_words(len(near)).capitalize()} bad periods make up the whole red tail | "
+        f"The {len(worst)} worst results overlap, and most of them come from {bad_years.idxmax()}. "
+        f"The single worst month, from {words.period(first_day, last_day)}, would cost "
+        f"PLN {-results.min():,.0f}. | How many of the {len(worst)} ended in each period",
+        " | ".join(f"{name} | {count}" for name, count in zip(names, counts)),
+        f"The average month in the red part costs PLN {average:,.0f}",
+        in_table(["One month, 95%", f"{limit:,.0f}", f"{average:,.0f}",
+                  f"{100 * limit / value:.2f}%"]),
+        in_table(["One month, 99%", f"{-far[-1]:,.0f}", f"{-sum(far) / len(far):,.0f}",
+                  f"{-100 * far[-1] / value:.2f}%"]),
+        in_table(["One day, 95%", f"{daily['var']:,.0f}", f"{daily['es']:,.0f}",
+                  f"{100 * daily['var'] / value:.2f}%"]),
+        f"If something hasn’t happened since {history}, it isn’t in here. The backtest checks only "
+        "the daily VaR. The monthly one I can’t test properly on so few separate months.",
+    ])
+    assert marked_rows(built, "risk") == ["One month, 95%"]
+
+
+def test_bonds_vs_stocks(built):
+    weeks = pd.read_csv(built.folder / "equity.csv")
+    weeks = weeks.set_index(pd.to_datetime(weeks["date"]))
+    stocks, bonds = weeks["wig20_pct"], weeks["portfolio_pct"]
+
+    def correlation(chosen):
+        return np.corrcoef(stocks[chosen], bonds[chosen])[0, 1]
+
+    rolling = pd.Series({
+        weeks.index[end - 1]: correlation(weeks.index[end - 52:end])
+        for end in range(52, len(weeks) + 1)
+    })
+    whole = correlation(weeks.index)
+    by_year = {year: correlation(weeks.index.year == year) for year in weeks.index.year.unique()}
+    limits = {year: 2 / (weeks.index.year == year).sum() ** 0.5 for year in by_year}
+    strongest = max(by_year, key=by_year.get)
+    rest = correlation(weeks.index.year != strongest)
+
+    worst = weeks.nsmallest(10, "wig20_pct")
+    mean, gains = worst["portfolio_pct"].mean(), (worst["portfolio_pct"] > 0).sum()
+    counts = worst.index.year.value_counts()
+    in_year = worst[worst.index.year == counts.idxmax()]["portfolio_pct"]
+    groups = {
+        "Ten worst weeks for stocks": worst, "All weeks when stocks fell": weeks[stocks < 0],
+        "All weeks": weeks,
+    }
+    middles = [year for year in range(rolling.index[0].year, rolling.index[-1].year + 1)
+               if rolling.index[0] <= pd.Timestamp(year, 7, 1) <= rolling.index[-1]]
+
+    def in_row(name, group):
+        result = group["portfolio_pct"]
+        return in_table([
+            name, f"{(result > 0).sum()} of {len(group)}", f"{100 * (result > 0).mean():.0f}%",
+            f"{signed(result.mean(), '+.2f')}%", f"{signed(group['wig20_pct'].mean(), '+.2f')}%",
+        ])
+
+    check(built, "stocks", [
+        "The black shape is the correlation of weekly changes with WIG20 over the past 52 weeks. "
+        f"In {(rolling.abs() < 2 / 52 ** 0.5).sum()} of {len(rolling)} weeks it sits in the white "
+        "band, where it could be chance.",
+        "Rolling 52-week correlation of the portfolio and WIG20, from "
+        f"{rolling.index[0]:%B %Y} to {rolling.index[-1]:%B %Y}",
+        f"{signed(rolling.max(), '+.2f')} | {rolling.idxmax():%b %Y}",
+        f"{signed(rolling.min(), '+.2f')} | {rolling.idxmin():%b %Y}",
+        " | ".join(map(str, middles)),
+        f"Since {weeks.index[0]:%Y} | {signed(whole, '+.2f')} | Above the "
+        f"{2 / len(weeks) ** 0.5:.2f} that could be chance, but most of it comes from {strongest}.",
+        f"Ten worst weeks for stocks | {gains} of 10 | That’s how often my bonds gained.",
+        f"Stocks in those weeks | {signed(worst['wig20_pct'].mean(), '+.1f')}% | WIG20, on "
+        "average.",
+        f"My bonds in those weeks | {signed(mean, '+.2f')}% | On average, almost nothing.",
+        "Before counting I set a rule: at least 8 gains out of 10 and a positive average would "
+        f"mean my bonds usually protect. I got {gains} gains and an average of "
+        f"{signed(mean, '+.2f')}%.",
+        *(in_row(name, group) for name, group in groups.items()),
+        f"{words.in_words(len(in_year)).capitalize()} of the ten weeks were in {counts.idxmax()}, "
+        f"and my bonds gained in {words.in_words((in_year > 0).sum())} of them. In the other "
+        f"{words.in_words(10 - len(in_year))} they gained every time. I noticed this after "
+        "counting, so it isn’t a test.",
+        f"In {words.listed([str(y) for y in by_year if abs(by_year[y]) >= limits[y]])} they moved "
+        "together",
+        "Correlation by year: "
+        + ", ".join(f"{year} {signed(rho, '+.2f')}" for year, rho in by_year.items())
+        + ". The grey band runs from −0.28 to +0.28.",
+        " | ".join(signed(rho, "+.2f") for rho in by_year.values()),
+        " | ".join(f"’{year % 100}" if number else str(year)
+                   for number, year in enumerate(by_year)),
+        f"The number for the whole period comes mostly from {strongest}. Without that year it’s "
+        f"{signed(rest, '+.2f')}, as good as zero. These numbers also don’t say why bonds and "
+        "stocks move together.",
+    ])
+    assert marked_rows(built, "stocks") == ["Ten worst weeks for stocks"]
+
+
+def test_checks(built):
+    bonds, facts = by_maturity(built), built.tables["summary"]["date"]
+    period = words.period(facts["valuation day"], facts["later fixing"])
+
+    # The real result, from the prices of both days and without the tables of ``explain``.
+    def values_of(quotes):
+        prices = pricing.price_table(quotes).set_index("series").loc[bonds.index, "dirty_price"]
+        return (prices * bonds["quantity"]).sum()
+
+    actual = values_of(built.inputs["new_quotes"]) - values_of(built.inputs["quotes"])
+    amount = built.tables["explain"]["amount"]
+    parts = [amount[name] for name in
+             ("coupon", "pull-to-par", "roll-down", "estimate of the yield change")]
+    missed = actual - sum(parts)
+    limit = max(300, abs(amount["yield change"]) / 10)
+    steps = [signed(part, ",.0f") for part in [*parts, missed, actual]]
+    names = ["Accrued interest", "Pull to par", "Roll-down", "Change in yields", "Unexplained",
+             "Real result"]
+
+    table = pricing.price_table(built.inputs["quotes"])
+    table = table[table["years_to_maturity"] > 1]
+    fixing = 100 * (table["ytm_pct"] - table["fixing_yield_pct"]).abs()
+    exact = pd.read_csv(built.folder / "curve_yearly.csv").set_index("years")
+    curve = 100 * (exact["spot_pct"] - exact["reference_pct"]).dropna().abs()
+    tested = pd.read_csv(built.folder / "backtest.csv")
+    failed = tested.groupby(tested["date"].str[:4])["exceeded"].sum()
+    expected = f"{len(tested) * 13 / 251:.0f}"
+
+    whole = built.tables["scenarios_grid"].xs(WHOLE, level="series").loc[-2:2]
+    formula = (whole["from_duration"] + whole["from_convexity"] - whole["change"]).abs().max()
+    one_end = built.tables["scenarios"].loc[LAST_SCENARIOS]
+    one_end = (one_end["estimate"] - one_end["change"]).abs().max()
+    results = pd.read_csv(built.folder / "var_results.csv")
+    bad = results[results["result"] <= worst_of(results["result"], 0.05)[-1]]
+    maturity = bonds["maturity"].iloc[-1]
+    left = (maturity - built.inputs["quotes"]["settlement_date"].iloc[0]).days / 365
+    compared = f"{curve.index[0]} to {curve.index[-1]} years"
+
+    check(built, "checks", [
+        f"One real month earned PLN {actual:,.0f}. My model explained all but PLN "
+        f"{abs(missed):,.0f}. | From {period} yields fell and the portfolio gained. I split the "
+        "gain into its sources (a P&L explain). The red line is the part my model can’t explain.",
+        "In PLN: " + ", ".join(f"{n.lower()} {step}" for n, step in zip(names, steps)) + ".",
+        " | ".join(steps),
+        f"My yields vs the official fixing | {fixing.max():.1f} bp | The biggest difference",
+        f"My curve vs an independent one | {curve.mean():.1f} bp | The average difference from "
+        f"{compared}.",
+        f"Backtest of the daily VaR | {failed.sum()} vs {expected} | Days with a loss",
+        f"My yields | vs the official fixing, {len(table)} bonds with over a year left | "
+        f"{fixing.max():.2f} bp at most | Limit: 0.5 bp, the rounding of the fixing | "
+        "0.5 bp, the rounding of the fixing | passed",
+        f"My curve | vs an independent curve, {compared} | {curve.mean():.1f} bp on average, "
+        f"{curve.max():.1f} at most | Limit: 5 on average, 15 at most | 5 on average, 15 at most | "
+        "passed",
+        "Quick formula | duration and convexity vs full repricing | "
+        f"within PLN {10 * math.ceil(formula / 10)} for moves up to 2 pp, off by {one_end:,.0f} "
+        "when one end moves | No limit set | no limit set | partly",
+        f"Daily VaR | backtest on {len(tested):,} days | a bigger loss on {failed.sum()} days, "
+        f"{words.in_words(failed.max())} of them in {failed.idxmax()} | Limit: about {expected} "
+        f"days | about {expected} days | partly",
+        f"One real month | P&L explain, {period} | PLN {abs(missed):,.0f} unexplained | "
+        f"Limit: PLN {limit:,.0f} | PLN {limit:,.0f} | passed",
+        "The main results | recalculated with separate code | differences under PLN 0.01 | "
+        "Limit: PLN 0.01 | PLN 0.01 | passed",
+        f"My history starts in {built.inputs['yields_pl']['date'].iloc[0]:%Y}, so the risk model "
+        "knows only a few years. Most of its bad results come from "
+        f"{bad['date'].str[:4].mode()[0]}.",
+        f"My longest bond repays in {maturity:%B %Y}. The curve ends there, at {left:.1f} years, "
+        "so I have no 10-year rate of my own.",
+        f"The PLN {abs(missed):,.0f} is small partly because I read the change in yields from the "
+        "same bond prices I’m explaining.",
+    ])
+    assert marked_rows(built, "checks") == []
+
+
 # --- Sizes on the finished pages -----------------------------------------------------------------
 
 
@@ -497,3 +833,106 @@ def test_other_sizes_on_one_year_return(built):
     parts = year[["coupon", "pull_to_par", "roll_down"]]
     flex = sizes(built, "return", r'style="flex: ([\d.]+) 1 0"')
     assert flex == pytest.approx(100 * parts / parts.sum(), abs=0.06)
+
+
+def test_sizes_on_risk(built):
+    results = pd.read_csv(built.folder / "var_results.csv")["result"]
+    limit = -worst_of(results, 0.05)[-1]
+    low, high = np.floor(results.min() / 5000), np.ceil(results.max() / 5000)
+    counts = [((results >= 5000 * n) & (results < 5000 * (n + 1))).sum()
+              for n in np.arange(low, high)]
+    black, red, dashed = paths(html_of(built, "risk").split("</svg>")[0])
+    drawn = [float(height) for height in re.findall(r"V([\d.]+) H\d+", black)]
+    assert drawn.pop() == 286  # the ground on the right of the hill
+    assert drawn == pytest.approx([286 - 268 * count / max(counts) for count in counts], abs=0.06)
+    border = 50 * (-limit / 5000 - low)
+    assert dashed == f"M{border:.1f} 70 L{border:.1f} 286".replace(".0 ", " ")
+    assert red.endswith(f" H{dashed.split()[0][1:]} V286 Z")
+    # The red part is the beginning of the black one.
+    assert black.removeprefix("M-2400 286 H0 ").startswith(red[7:].rsplit(" H", 1)[0])
+
+    tested = pd.read_csv(built.folder / "backtest.csv")
+    failed = tested.groupby(tested["date"].str[:4])["exceeded"].agg(["sum", "size"])
+    bars = sizes(built, "risk", r'style="height: ([\d.]+)px; background: var\(--\w+\)"')
+    assert bars == pytest.approx(196 * failed["sum"] / failed["sum"].max(), abs=0.06)
+    yellow = re.findall(r'px; background: var\(--(\w+)\)"', html_of(built, "risk"))
+    more = failed["sum"] > failed["size"] * 13 / 251
+    assert yellow == ["accent" if above else "quiet" for above in more]
+    line = sizes(built, "risk", r'class="usual" style="bottom: ([\d.]+)px')
+    assert line == pytest.approx([196 * 13 / failed["sum"].max()], abs=0.06)
+
+    windows = built.tables["var_periods"].loc[[95], "windows"]
+    periods = html_of(built, "risk").split('<div class="periods">')[1].split("</section>")[0]
+    widths = [float(width) for width in re.findall(r'width: ([\d.]+)%"></div><strong>', periods)]
+    assert widths == pytest.approx(100 * windows / windows.max(), abs=0.06)
+
+    levels = built.tables["var"].loc[[MONTH, ("main", 99), ("daily, last 250 days", 95)]]
+    amounts = levels[["var", "es"]].to_numpy().ravel()
+    assert sizes(built, "risk", BAR) == pytest.approx(100 * amounts / amounts.max(), abs=0.06)
+
+
+def test_sizes_on_bonds_vs_stocks(built):
+    weeks = pd.read_csv(built.folder / "equity.csv").dropna()
+    days, rolling = pd.to_datetime(weeks["date"]), weeks["rolling_correlation"]
+    scale = min(270, 190 / rolling.max(), 80 / max(-rolling.min(), 0.01))
+    hill = paths(html_of(built, "stocks"))[0]
+    points = [tuple(map(float, point.split())) for point in hill[1:].rstrip(" Z").split(" L")]
+    assert points[0] == (0, 196) and points[-1] == (600, 196)
+    across, heights = zip(*points[1:-1], strict=True)
+    passed = (days - days.iloc[0]).dt.days
+    assert across == pytest.approx(600 * passed / passed.iloc[-1], abs=0.06)
+    assert heights == pytest.approx(196 - scale * rolling, abs=0.06)
+
+    band = 2 / 52**0.5
+    chance = re.search(r'class="chance"[^>]*top: ([\d.]+)px; height: ([\d.]+)px',
+                       html_of(built, "stocks"))
+    assert float(chance[1]) == pytest.approx(196 - scale * band, abs=0.06)
+    assert float(chance[2]) == pytest.approx(2 * scale * band, abs=0.06)
+
+    groups = built.tables["equity_summary"]
+    shares = 100 * groups["gains"] / groups["weeks"]
+    assert sizes(built, "stocks", BAR) == pytest.approx(shares, abs=0.06)
+
+    # Bars by year: 250 pixels for 1, or less when the number would leave the drawing. Red is a
+    # year that stands out.
+    years = built.tables["equity_correlation"]
+    years = years[years.index.str.fullmatch(r"\d{4}")]
+    scale = min(250, 121 / years["correlation"].max(), 82.55 / -years["correlation"].min())
+    bars = re.findall(
+        r'class="(up|down)" style="top: ([\d.]+)px; height: ([\d.]+)px; background: var\(--(\w+)',
+        html_of(built, "stocks"),
+    )
+    for (way, top, height, color), (_, year) in zip(bars, years.iterrows(), strict=True):
+        size = scale * abs(year["correlation"])
+        assert way == ("up" if year["correlation"] > 0 else "down")
+        assert float(height) == pytest.approx(size, abs=0.06)
+        assert float(top) == pytest.approx(127 - size if way == "up" else 128, abs=0.06)
+        assert color == ("loss" if year["correlation"] >= year["band"] else "quiet")
+
+
+def test_sizes_on_checks(built):
+    amount = built.tables["explain"]["amount"]
+    parts = [amount[name] for name in ("coupon", "pull-to-par", "roll-down",
+                                       "estimate of the yield change", "unexplained")]
+    levels = np.cumsum([0, *parts])
+    scale = 236 / levels.max()
+    stairs = html_of(built, "checks").split('class="stairs"')[1].split("</section>")[0]
+    drawn = [(float(bottom), float(height)) for bottom, height in
+             re.findall(r'style="bottom: ([\d.]+)px; height: ([\d.]+)px"', stairs)]
+    for (bottom, height), before, after in zip(drawn[:-1], levels[:-1], levels[1:], strict=True):
+        assert bottom == pytest.approx(scale * min(before, after), abs=0.06)
+        assert height == pytest.approx(max(3, scale * abs(after - before)), abs=0.06)
+    assert drawn[-1] == (0, pytest.approx(scale * amount["actual result"], abs=0.06))
+
+
+def test_limits_on_phones(built):
+    """On phones the column with the limits is hidden, so each one is written under the result."""
+    rows = html_of(built, "checks").split("<tbody>")[1].split("</tbody>")[0].split("</tr>")[:-1]
+    limits = [
+        re.search(r'<div class="phone">([^<]+)</div></td>\s*<td class="hp">([^<]+)</td>', row)
+        for row in rows
+    ]
+    assert len(limits) == 6
+    for limit in limits:
+        assert limit[1].removeprefix("Limit: ").lower() == limit[2].lower()
+    assert "div.phone { display: block; }" in built.page.style.split("(max-width: 620px)")[1]

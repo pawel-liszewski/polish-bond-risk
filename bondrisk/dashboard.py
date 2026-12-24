@@ -37,8 +37,8 @@ TABS = [
 ]
 
 # The only tables and columns the page may use: columns that name a row, then columns with numbers.
-# Prices and yields of bonds outside the portfolio, rates of Yield Cartography and values of WIG20
-# are licensed. They are not on this list, so they cannot get on the page.
+# Prices and yields of bonds outside the portfolio, rates of Yield Cartography, values of WIG20 and
+# its weekly changes are licensed. They are not on this list, so they cannot get on the page.
 PAGE_TABLES = {
     "pricing": (
         ["series"],
@@ -70,13 +70,20 @@ PAGE_TABLES = {
     "returns_bonds": (["scenario", "series"], ["roll_down"]),
     "returns_grid": (["shift_pp"], ["yield_change", "result"]),
     "var": (["version", "level_pct"], ["windows", "worst", "var", "es", "var_pct"]),
+    "var_periods": (["level_pct"], ["first_end", "last_end", "windows"]),
     "var_results": ([], ["result"]),
     "backtest_years": (["version", "period"], ["days", "exceedances", "expected"]),
-    "equity_summary": (["group"], ["answer"]),
-    "equity_worst": ([], ["portfolio_pct"]),
-    "equity_correlation": (["period"], ["weeks", "correlation", "band", "relation"]),
+    "equity": ([], ["date", "rolling_correlation"]),
+    "equity_summary": (
+        ["group"],
+        ["weeks", "gains", "gains_pct", "mean_portfolio_pct", "mean_wig20_pct", "answer"],
+    ),
+    "equity_worst": ([], ["date", "portfolio_pct"]),
+    "equity_correlation": (
+        ["period"], ["last_week", "weeks", "correlation", "band", "relation"],
+    ),
     "explain": (["item"], ["amount"]),
-    "explain_bonds": (["series"], ["cash_coupon"]),
+    "explain_bonds": (["series"], ["cash_coupon", "yield_change"]),
     "summary": (["item"], ["number", "date"]),
 }
 
@@ -333,6 +340,91 @@ def one_year_charts(tables, portfolio):
     }
 
 
+def risk_charts(tables):
+    """Charts and the table of the Risk tab, keyed by the names of their gaps."""
+    results = tables["var_results"]["result"].tolist()
+    limit, worst = tables["var"].loc[texts.MONTHLY, ["var", "worst"]]
+    tested = texts.single_years(tables["backtest_years"].loc["main"])
+    periods = tables["var_periods"].loc[[texts.MONTHLY[1]]]
+
+    names = {
+        texts.MONTHLY: "One month, 95%", texts.FAR: "One month, 99%", texts.DAILY: "One day, 95%",
+    }
+    levels, rows = tables["var"].loc[list(names)], []
+    largest = levels[["var", "es"]].max().max()
+    for (name, level) in zip(names.values(), levels.itertuples()):
+        cells = [
+            tabs.bar(100 * level.var / largest, show(level.var, ",.0f")),
+            tabs.bar(100 * level.es / largest, show(level.es, ",.0f")),
+            f"{show(level.var_pct, '.2f')}%",
+        ]
+        rows.append(tabs.row(tabs.LEVELS, name, cells, longest=not rows))
+    return {
+        "month_hill": tabs.month_hill(results, limit, int(worst)),
+        "month_axis": tabs.month_axis(results),
+        "failure_bars": tabs.failure_bars(
+            list(zip(tested.index, tested["exceedances"], tested["expected"])),
+            round(tested["expected"].max()),
+            pd.Timestamp(tables["summary"].at["valuation day", "date"]),
+        ),
+        "period_bars": tabs.period_bars(list(periods.itertuples(index=False, name=None))),
+        "level_rows": "\n".join(rows),
+    }
+
+
+# How the groups of weeks from ``equity_summary`` are called on the page
+WEEK_GROUPS = {
+    texts.WORST_WEEKS: "Ten worst weeks for stocks",
+    "all weeks with a fall in WIG20": "All weeks when stocks fell",
+    "all weeks": "All weeks",
+}
+
+
+def stock_charts(tables):
+    """Charts and the table of the Bonds vs stocks tab, keyed by the names of their gaps."""
+    rolling = tables["equity"].dropna()
+    dates, band = pd.to_datetime(rolling["date"]), tables["equity_correlation"].at[
+        texts.ROLLING, "band"
+    ]
+    years, rows = texts.single_years(tables["equity_correlation"]), []
+    for group, name in WEEK_GROUPS.items():
+        weeks = tables["equity_summary"].loc[group]
+        gains = f"{show(weeks['gains'], ',')} of {show(weeks['weeks'], ',')}"
+        cells = [
+            tabs.bar(weeks["gains_pct"], gains),
+            f"{show(weeks['gains_pct'], '.0f')}%",
+            f"{show(weeks['mean_portfolio_pct'], '+.2f')}%",
+            f"{show(weeks['mean_wig20_pct'], '+.2f')}%",
+        ]
+        rows.append(tabs.row(tabs.WEEKS, name, cells, longest=not rows))
+    return {
+        "rolling_hill": tabs.rolling_hill(dates, rolling["rolling_correlation"].tolist(), band),
+        "rolling_years": tabs.rolling_years(dates),
+        "week_rows": "\n".join(rows),
+        "correlation_years": charts.correlation_bars(
+            list(zip(years.index, years["correlation"], years["relation"])), band,
+            zero=127, scale=250,
+        ),
+    }
+
+
+def check_charts(tables):
+    """The chart of the Checks tab and the words in its table, keyed by the names of their gaps."""
+    amount = tables["explain"]["amount"]
+    return {
+        "result_stairs": tabs.result_stairs(
+            amount[EXPLAINED].tolist(), amount["unexplained"], amount["actual result"]
+        ),
+        "part_names": tabs.part_names(),
+        "passed": tabs.verdict("passed"),
+        "partly": tabs.verdict("partly"),
+    }
+
+
+# Rows of ``explain`` that add up to the explained part of the result
+EXPLAINED = ["coupon", "pull-to-par", "roll-down", "estimate of the yield change"]
+
+
 def term_drawings(tables, portfolio):
     """Drawings for the 22 terms in the panel, keyed by the names of their gaps."""
     names, bonds = texts.named_bonds(tables, portfolio), texts.by_maturity(portfolio)
@@ -358,7 +450,6 @@ def term_drawings(tables, portfolio):
     limit, average = tables["var"].loc[texts.MONTHLY, ["var", "es"]]
     tested = texts.single_years(tables["backtest_years"].loc["main"])
     amount = tables["explain"]["amount"]
-    sources = ["coupon", "pull-to-par", "roll-down", "estimate of the yield change"]
 
     return {
         "draw_coupon": charts.draw_coupon(amounts.tolist(), first_year, last_year),
@@ -402,7 +493,7 @@ def term_drawings(tables, portfolio):
         ),
         "draw_rho": charts.draw_rho(),
         "draw_pl": charts.draw_pl(
-            amount[sources].tolist(), amount["unexplained"], amount["actual result"]
+            amount[EXPLAINED].tolist(), amount["unexplained"], amount["actual result"]
         ),
     }
 
@@ -431,22 +522,25 @@ def build(tables, portfolio):
     gaps |= texts.cell_texts(tables, portfolio)
     gaps |= texts.other_texts(tables, portfolio)
     gaps |= texts.tab_texts(tables, portfolio)
+    gaps |= texts.later_texts(tables)
     gaps |= overview_charts(tables, portfolio, steps[start])
     gaps |= portfolio_charts(tables, portfolio)
     gaps |= curve_charts(tables)
     gaps |= scenario_charts(tables)
     gaps |= one_year_charts(tables, portfolio)
+    gaps |= risk_charts(tables)
+    gaps |= stock_charts(tables)
+    gaps |= check_charts(tables)
     gaps |= term_drawings(tables, portfolio)
     gaps["panel"] = fill("terms.html", gaps)
 
     menu, contents = [], []
     for name, title, term in TABS:
-        ready = (WEB / f"{name}.html").exists()
-        content = fill(f"{name}.html", gaps) if ready else fill("later.html", {"title": title})
         hidden = "" if name == "overview" else " hidden"
         menu.append(f'<button type="button" class="tab" data-tab="{name}">{title}</button>')
         contents.append(
-            f'<div class="page" id="tab-{name}" data-start="{term}"{hidden}>\n{content}</div>'
+            f'<div class="page" id="tab-{name}" data-start="{term}"{hidden}>\n'
+            f'{fill(f"{name}.html", gaps)}</div>'
         )
     fonts = {
         "archivo": font("archivo"),
