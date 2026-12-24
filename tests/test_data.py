@@ -222,6 +222,44 @@ def test_real_history_covers_the_simulation_period(name, tenors):
     assert move_bp == pytest.approx(expected, abs=tolerance)
 
 
+# --- WIG20 ----------------------------------------------------------------------------
+
+
+def wig20_file(folder, *rows):
+    """A file in the layout of wig20.csv; the closing values are invented."""
+    return write(folder / "wig20.csv", "\n".join(["date,close", *rows, ""]))
+
+
+def test_wig20_file(tmp_path):
+    # A fall of 12% in one day is possible, so it is not an error.
+    path = wig20_file(tmp_path, "2026-01-05,2000.5", "2026-01-07,1760.44")
+    wig20 = data.load_wig20(path)
+    assert wig20["date"].dt.strftime("%Y-%m-%d").tolist() == ["2026-01-05", "2026-01-07"]
+    assert wig20["close"].tolist() == [2000.5, 1760.44]
+
+
+@pytest.mark.parametrize(
+    "rows, message",
+    [
+        (["2026-01-05,2000", "2026-01-06,0"], "positive"),
+        (["2026-01-05,2000", "2026-01-06,200.05"], "moves by 90%"),  # a misplaced decimal point
+        (["2026-01-05,2000", "2026-01-06,"], "missing"),
+        (["2026-01-06,2000", "2026-01-05,2000"], "increasing"),
+        (["2026-01-09,2000", "2026-01-10,2000"], "weekend"),
+        (["2026-01-05,2000", "2026-01-15,2000"], "gap"),
+    ],
+)
+def test_wrong_wig20_file_is_rejected(tmp_path, rows, message):
+    with pytest.raises(ValueError, match=message):
+        data.load_wig20(wig20_file(tmp_path, *rows))
+
+
+def test_real_wig20_covers_the_yield_history():
+    dates = data.load_wig20(local_file("wig20.csv"))["date"]
+    assert dates.min() <= pd.Timestamp("2021-01-08")
+    assert dates.max() >= pd.Timestamp("2026-11-20")
+
+
 # --- Licence protection -------------------------------------------------------------
 
 

@@ -92,6 +92,13 @@ NORMAL_VAR_95 = 4590
 NORMAL_ES_95 = 5760
 NORMAL_TOL = 5
 
+# Correlation of stocks and bonds: changes in four weeks in percent, and the result to 0.01
+CORRELATIONS = [
+    ([-4, 2, 3, -1], [0.6, -0.4, 0.2, -0.4], -0.47),
+    ([2, -2, 1, -1], [0.1, -0.5, 0.5, -0.1], 0.79),
+]
+CORRELATION_TOL = 0.005
+
 
 def flows(years, coupon=50.0):
     return [(t, coupon + (FACE if t == years else 0.0)) for t in range(1, years + 1)]
@@ -221,3 +228,15 @@ def test_var_and_es_from_the_normal_distribution():
     es = NormalDist().pdf(z) / 0.05 * PORTFOLIO_DV01 * 30
     assert var == pytest.approx(NORMAL_VAR_95, abs=NORMAL_TOL)
     assert es == pytest.approx(NORMAL_ES_95, abs=NORMAL_TOL)
+
+
+@pytest.mark.parametrize("stocks, bonds, expected", CORRELATIONS)
+def test_correlation(stocks, bonds, expected):
+    # All four averages are zero, so the changes are already deviations from the average.
+    assert sum(stocks) == pytest.approx(0) == sum(bonds)
+    covariance = sum(a * b for a, b in zip(stocks, bonds)) / 4
+    sigma_stocks, sigma_bonds = (
+        (sum(change**2 for change in changes) / 4) ** 0.5 for changes in (stocks, bonds)
+    )
+    rho = covariance / (sigma_stocks * sigma_bonds)
+    assert rho == pytest.approx(expected, abs=CORRELATION_TOL)
