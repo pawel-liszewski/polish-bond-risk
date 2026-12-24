@@ -20,7 +20,7 @@ from bondrisk import (
     charts, curve, data, equity, explain, pricing, returns, risk, scenarios, summary, tabs, texts,
     var,
 )
-from bondrisk.words import day, short_day, show
+from bondrisk.words import day, keep_together, short_day, show
 
 WEB = Path(__file__).resolve().parent / "web"
 
@@ -547,13 +547,14 @@ def build(tables, portfolio):
         "public_sans": font("public-sans"),
         "public_sans_ext": font("public-sans-ext"),
     }
-    return fill("page.html", gaps | {
+    steps = keep_together(json.dumps(steps, ensure_ascii=False, separators=(",", ":")))
+    return keep_together(fill("page.html", gaps | {
         "menu": "".join(menu),
         "tabs": "\n\n".join(contents),
         "style": fill("style.css", fonts),
         "script": (WEB / "page.js").read_text(encoding="utf-8"),
-        "steps": json.dumps(steps, ensure_ascii=False, separators=(",", ":")),
-    })
+        "steps": steps,
+    }))
 
 
 def main():

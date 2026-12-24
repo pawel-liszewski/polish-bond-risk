@@ -33,6 +33,17 @@ def test_counts():
     ]
 
 
+def test_number_stays_with_its_unit():
+    page = (
+        '<style>a { b: 1 pp }</style><p title="1 pp">PLN 5 and PLN −5 for 2.5 pp, 20 May 2026.</p>'
+        "<script>1 day</script>1 percentage point, 1,234 monthly changes, 5 of 10, 16 bonds, 9 years"
+    )
+    assert words.keep_together(page) == (
+        '<style>a { b: 1 pp }</style><p title="1 pp">PLN~5 and PLN~−5 for 2.5~pp, 20~May 2026.</p>'
+        "<script>1 day</script>1~percentage point, 1,234 monthly changes, 5 of 10, 16 bonds, 9~years"
+    ).replace("~", "\u00a0")
+
+
 def test_dates_and_lists():
     assert words.day("2026-03-05") == "5 March 2026"
     assert words.day("2026-03-05", year=False) == "5 March"

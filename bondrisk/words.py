@@ -1,11 +1,23 @@
 """How numbers, counts and dates are written on the dashboard."""
 
+import calendar
+import re
+
 import pandas as pd
 
 WORDS = [
     "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
     "twelve",
 ]
+
+# What must stay in one line: PLN with its amount, and a number with its unit or its month
+UNITS = [
+    "pp", "bp", "percentage points?", "basis points?", "years?", "months?", "weeks?", "days?",
+    *calendar.month_name[1:], *calendar.month_abbr[1:],
+]
+TOGETHER = re.compile(rf"(?<=\bPLN) (?=[+−]?\d)|(?<=\d) (?=(?:{'|'.join(UNITS)})\b)")
+# Parts of a page that are not its text: styles and scripts with their contents, and all tags
+NOT_TEXT = re.compile(r"(<(style|script)\b.*?</\2>|<[^>]*>)", re.DOTALL)
 
 
 def show(value, spec):
@@ -71,3 +83,16 @@ def listed(names):
     """Names in one phrase: A, or A and B, or A, B and C."""
     *first, last = names
     return f"{', '.join(first)} and {last}" if first else last
+
+
+def keep_together(page):
+    """A page with hard spaces, so a line never ends between a number and its unit.
+
+    PLN 5 and 1 pp and 20 May stay in one line. Styles, scripts and tags don't change,
+    so descriptions for screen readers keep their ordinary spaces.
+    """
+    text, last = "", 0
+    for skipped in NOT_TEXT.finditer(page):
+        text += TOGETHER.sub("\u00a0", page[last:skipped.start()]) + skipped[0]
+        last = skipped.end()
+    return text + TOGETHER.sub("\u00a0", page[last:])

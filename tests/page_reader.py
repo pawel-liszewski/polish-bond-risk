@@ -21,7 +21,8 @@ class Page(HTMLParser):
     """Texts and elements of a page. A mistake in the order of the tags is an error.
 
     texts: list of (names, text), where names are the tags, classes and ids of all elements around
-    the text. Descriptions for screen readers count as texts.
+    the text. Descriptions for screen readers count as texts. Hard spaces look like ordinary ones.
+    raw: the same texts as they are in the file.
     elements: list of (tag, attributes, names around the element).
     steps: data of the slider keyed by its position, script and style: contents of these elements.
     """
@@ -33,6 +34,7 @@ class Page(HTMLParser):
         self.feed(html)
         self.close()
         assert self.open == [], f"not closed: {self.open}"
+        self.raw = self.texts
         self.texts = [(names, " ".join(text.split())) for names, text in self.texts]
         self.steps = {int(position): step for position, step in json.loads(self.steps).items()}
 

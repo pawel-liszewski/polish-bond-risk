@@ -75,6 +75,8 @@ NARROW = 12  # percent; on phones a smaller part of the bar has no room for its 
 def yearly_payments(years):
     """What the portfolio pays in every year: principal in black, coupons in white on top of it.
 
+    On phones the amounts are in thousands of PLN.
+
     years: list of (year, coupons in PLN, principal in PLN, name of the bond that ends or "").
     """
     scale = TALLEST / max(coupons + principal for _, coupons, principal, _ in years)
@@ -83,7 +85,7 @@ def yearly_payments(years):
         total = coupons + principal
         bars += (
             f'<div><div class="paid"><span class="hp">{show(total, ",.0f")}</span>'
-            f'<span class="phone">{show(total / 1000, ".0f")}k</span></div>'
+            f'<span class="phone">{show(total / 1000, ".0f")}</span></div>'
             f'<div class="coupons" style="height: {place(scale * coupons)}px"></div>'
             f'<div class="principal" style="height: {place(scale * principal)}px">'
             f'<span class="hp">{ending}</span></div></div>'
@@ -152,7 +154,8 @@ def curve_hill(rates, forwards):
     marks = ""
     for year, rate in rates.items():
         left = f"left: {place(100 * year / last)}%"
-        kind = named("spot", "last" if year == last else "", kept(year, last, (last + 1) / 2))
+        beside = "last" if year == last else "beside" if year == last - 1 else ""
+        kind = named("spot", beside, kept(year, last, (last + 1) / 2))
         marks += (
             f'<div{kind} style="{left}; top: {place(hill[year] + 16)}px">{show(rate, ".2f")}%</div>'
             f'<div class="dot" style="{left}; top: {place(hill[year])}px"></div>'
@@ -220,6 +223,7 @@ def marker(shift):
 # Scenarios
 
 GAIN_TOP, CHANGE_ROOM = 22.2, 305.2  # pixels: height of the largest gain, room for both lines
+COVERED = (-2.25, -0.5)  # pp, the white box hangs over the captions on the left
 
 
 def change_heights(changes, by_duration):
@@ -230,11 +234,16 @@ def change_heights(changes, by_duration):
 def change_marker(shift, changes, by_duration):
     """Variables for the dot on the line, --dot, and for the top of the white box, --box.
 
-    For a rise in yields the box is at the top, and for a fall it hangs under the line.
+    For a rise in yields the box is at the top, and for a fall it hangs under the line. There it
+    covers the captions of narrow charts, so they disappear: --captions is 0.
     """
     zero, scale = change_heights(changes, by_duration)
     dot = zero - scale * changes[shift]
-    return {"--dot": f"{place(dot)}px", "--box": f"{place(14 if shift > 0 else dot + 26)}px"}
+    low, high = COVERED
+    return {
+        "--dot": f"{place(dot)}px", "--box": f"{place(14 if shift > 0 else dot + 26)}px",
+        "--captions": "0" if low <= shift <= high else "1",
+    }
 
 
 def change_chart(changes, by_duration):

@@ -45,7 +45,7 @@ def test_rise_in_yields(steps):
     assert list(steps) == [-1, 0, 4, 8, 12]  # one position is 0.25 pp
     assert steps[4] == {
         "texts": {
-            "move": "rise by 1 percentage point", "outcome": "loses PLN\u00a0161",
+            "move": "rise by 1 percentage point", "outcome": "loses PLN 161",
             "title": "The longer the bond, the larger the loss", "shift": "+1.00 pp",
             # The rest is the difference of the rounded numbers, so the page adds up.
             "total": "−161", "by_duration": "−170", "rest": "9",
@@ -55,7 +55,7 @@ def test_rise_in_yields(steps):
             # Scenarios and One-year return
             "wide_shift": "+1.00 pp", "wide_total": "−161", "wide_by_duration": "−170",
             "wide_rest": "+9", "wide_pct": "−2.01%",
-            "year_move": "rise by 1 percentage point", "year_outcome": "still earn PLN\u00a0100",
+            "year_move": "rise by 1 percentage point", "year_outcome": "still earn PLN 100",
             "year_total": "+100", "year_change": "−300",
         },
         "widths": {"SHORT": "16.6%", "LONG": "50%"},  # of the longest bar on Overview, 241.2
@@ -63,7 +63,7 @@ def test_rise_in_yields(steps):
             "--lift": "-27.1px",  # up, 216.8 pixels for the highest rate with a shift of 2 pp, 8%
             "--at": "66.67%", "--pull": "-50%",  # 4 of the 6 pp between the ends of the axis
             # 305.2 pixels from 40.8 to -511.2, so the zero is at 44.8 and the dot 88.8 lower
-            "--dot": "133.6px", "--box": "14px",
+            "--dot": "133.6px", "--box": "14px", "--captions": "1",
             # 0.25 pixels for PLN 1 and the zero at 210. The marker starts at 40, the bar has 25.
             "--stem": "145px", "--zero": "0",  # the zero, at +1.5 pp, is too close to the marker
         },
@@ -74,13 +74,13 @@ def test_rise_in_yields(steps):
 def test_fall_in_yields(steps):
     shown, places = steps[-1]["texts"], steps[-1]["places"]
     assert shown["move"] == shown["year_move"] == "fall by 0.25 percentage points"
-    assert shown["outcome"] == "gains PLN\u00a041"
+    assert shown["outcome"] == "gains PLN 41"
     assert shown["title"] == "The longer the bond, the larger the gain"
     assert (shown["shift"], shown["hill_1"]) == ("−0.25 pp", "3.75%")
     assert (shown["by_duration"], shown["rest"], shown["total"]) == ("+40", "1", "+41")
     assert (steps[-1]["tone"], places["--lift"]) == ("gain", "6.8px")
     assert (shown["wide_rest"], shown["wide_pct"]) == ("+1", "+0.51%")
-    assert (shown["year_outcome"], shown["year_change"]) == ("earn PLN\u00a0500", "+100")
+    assert (shown["year_outcome"], shown["year_change"]) == ("earn PLN 500", "+100")
     assert (places["--at"], places["--stem"], places["--zero"]) == ("45.83%", "45px", "1")
     assert (places["--dot"], places["--box"]) == ("22.2px", "48.2px")  # the box is under the line
 
@@ -93,7 +93,7 @@ def test_no_change(steps):
     assert (steps[0]["tone"], places["--lift"]) == ("none", "0px")
     assert set(steps[0]["widths"].values()) == {"0%"}
     assert (shown["wide_total"], shown["wide_rest"], shown["wide_pct"]) == ("0", "0", "0.00%")
-    assert (shown["year_move"], shown["year_outcome"]) == ("don’t move", "earn PLN\u00a0400")
+    assert (shown["year_move"], shown["year_outcome"]) == ("don’t move", "earn PLN 400")
     assert (shown["year_total"], shown["year_change"]) == ("+400", "0")
     assert (places["--at"], places["--stem"]) == ("50.00%", "70px")
 
@@ -113,7 +113,7 @@ def test_overview_stops_at_two_percentage_points(steps):
     shown, places = steps[12]["texts"], steps[12]["places"]
     assert shown["year_move"] == "rise by 3 percentage points"
     assert (shown["wide_shift"], shown["wide_total"]) == ("+3.00 pp", "−455")
-    assert (shown["year_outcome"], shown["year_total"]) == ("lose PLN\u00a0562", "−562")
+    assert (shown["year_outcome"], shown["year_total"]) == ("lose PLN 562", "−562")
     assert (places["--at"], places["--pull"]) == ("100.00%", "calc(-100% + 8px)")
     # For a loss the marker ends on the zero line, and the bar goes down from there.
     assert places["--stem"] == steps[8]["places"]["--stem"] == "170px"

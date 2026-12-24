@@ -43,7 +43,7 @@ def test_row_and_bar():
 def test_yearly_payments():
     drawn = tabs.yearly_payments([(2027, 600.0, 0.0, ""), (2028, 1300.0, 10000.0, "AB0128")])
     assert values(drawn, "height") == [12, 0, 26, 200]  # 226 pixels for 11,300, so 2 for 100
-    assert re.findall(r">([^<]+)<", drawn) == ["600", "1k", "11,300", "11k", "AB0128"]
+    assert re.findall(r">([^<]+)<", drawn) == ["600", "1", "11,300", "11", "AB0128"]
     assert 'aria-label="Payments by year, in PLN: 2027 600, 2028 11,300."' in drawn
     assert re.findall(r">([^<]+)<", tabs.year_names([2027, 2108])) == [
         "2027", "’27", "2108", "’08",
@@ -70,7 +70,7 @@ def test_curve_hill():
     assert tops[:6] == [152, 136, 102, 86, 102, 86]  # every rate is written 16 pixels lower
     assert tops[6:] == [2.4, 62]  # and every forward rate 24 pixels above its step
     assert values(drawn, "left") == [33.3, 33.3, 66.7, 66.7, 100, 100, 33.3, 66.7]
-    assert re.findall(r'class="(spot[^"]*)"', drawn) == ["spot", "spot mid", "spot last"]
+    assert re.findall(r'class="(spot[^"]*)"', drawn) == ["spot", "spot beside mid", "spot last"]
     assert "from 4.00% for one year to 5.00% for three years, with forward rates" in drawn
 
 
@@ -98,7 +98,11 @@ def test_change_chart():
     assert colors(drawn) == ["gain", "loss"]
     assert values(drawn, "top") == [150.2, 190.2, 212.2]  # the words around the line of zero
     assert "from −1 to +1 percentage points: from +80 to −60" in drawn
-    assert tabs.change_marker(1, changes, by_duration) == {"--dot": "302.2px", "--box": "14px"}
+    assert tabs.change_marker(1, changes, by_duration) == {
+        "--dot": "302.2px", "--box": "14px", "--captions": "1",
+    }
+    # For a fall the white box hangs over the captions on the left, so on narrow screens they hide.
+    assert tabs.change_marker(-1, changes, by_duration)["--captions"] == "0"
 
 
 def test_curve_move():
@@ -256,7 +260,8 @@ def in_table(row):
 
 def marked_rows(built, tab):
     """Names of the rows highlighted in the table of a tab."""
-    return re.findall(r'<tr class="longest"><th scope="row">([^<]+)<', html_of(built, tab))
+    names = re.findall(r'<tr class="longest"><th scope="row">([^<]+)<', html_of(built, tab))
+    return [name.replace("\u00a0", " ") for name in names]
 
 
 def signed(value, spec="+,.0f"):
@@ -288,10 +293,11 @@ def test_portfolio(built):
         "Payments by year, in PLN: "
         + ", ".join(f"{year} {amount:,.0f}" for year, amount in yearly["total"].items()) + ".",
         in_table(
-            in_table([f"{amount:,.0f}{amount / 1000:.0f}k", ending.get(year)])
+            in_table([f"{amount:,.0f}{amount / 1000:.0f}", ending.get(year)])
             for year, amount in yearly["total"].items()
         ),
         " | ".join(f"{year}’{year[2:]}" for year in yearly.index),
+        "What the portfolio pays me each year, in PLN thousand. Black is the principal",
         f"Value today | PLN {total:,.0f} | {quantity} of each bond at the dirty price of "
         f"{words.day(built.tables['summary'].at['valuation day', 'date'])}.",
         f"Average yield | {average_yield:.2f}% | Yield to maturity, weighted by value.",
@@ -469,7 +475,10 @@ def test_one_year_return(built):
         "much, a whole year of income is gone.",
         *(in_row(series, room.loc[series]) for series in bonds.index),
         in_row("Portfolio", total),
+        # The second sentence is for phones, where the table has no bars.
         f"The bar for {bonds.index[0]} is cut. After a year it has only "
+        f"{words.in_words(round(12 * left))} months left, so its break-even means little."
+        f"After a year {bonds.index[0]} has only "
         f"{words.in_words(round(12 * left))} months left, so its break-even means little.",
         f"Without a move in yields I earn {100 * result / year['value']:.2f}% | That’s "
         f"PLN {result:,.0f} from three sources. Most of it is coupons.",
@@ -790,6 +799,7 @@ def test_marker_on_scenarios_follows_the_line(built):
         assert y == pytest.approx(zero - scale * whole.at[shift, "change"], abs=0.06)
         top = 14 if shift > 0 else y + 26
         assert float(places["--box"].removesuffix("px")) == pytest.approx(top, abs=0.11)
+        assert places["--captions"] == ("0" if -2.25 <= shift <= -0.5 else "1")
         pull = "-8px" if shift < -2.25 else "calc(-100% + 8px)" if shift > 2.25 else "-50%"
         assert places["--pull"] == pull
 

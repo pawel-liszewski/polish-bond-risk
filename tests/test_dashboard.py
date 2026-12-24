@@ -252,7 +252,7 @@ def test_every_number_has_a_source(built):
 # --- Every number is in its place ----------------------------------------------------------------
 
 
-def test_sentences_on_overview(built):
+def sentences_on_overview(built):
     """Every sentence with a result, written once more without ``texts.CELLS``."""
     tables, bonds = built.tables, by_maturity(built)
     longest, risk, facts = bonds.iloc[-1], tables["risk"], tables["summary"]
@@ -264,17 +264,20 @@ def test_sentences_on_overview(built):
     history = facts.at["first day of the history", "date"][:4]
     tested, amount = tables["backtest_years"].loc[("main", "all days")], tables["explain"]["amount"]
     loss, last = -tables["scenarios_grid"].at[(1, WHOLE), "change"], len(tables["curve_yearly"])
-    expected = [
+    return [
         f"If Polish yields rise by 1 percentage point, this portfolio loses PLN {loss:,.0f}.",
-        f"I hold {longest['quantity']} of each, PLN {value:,.0f} in total, and reprice",
-        f"pays for loans of 1 to {last} years",
+        f"In PLN and in % of each bond’s value. I hold {longest['quantity']} of each, "
+        f"PLN {value:,.0f} in total, and reprice every bond in full at each step.",
+        f"The hill is what the Polish state pays for loans of 1 to {last} years (the yield curve). "
+        "The dashed line is today.",
         f"Modified duration | {duration:.2f} | If yields rise by 1 pp, the portfolio loses about "
         f"{duration:.1f}% of its value.",
         f"Monthly VaR 95% | PLN {month['var']:,.0f} | In 95 out of 100 simulated months",
         f"Break-even | +{room['full_break_even_pp']:.2f} pp | If each bond’s yield",
         f"One-year return | {year['result_pct']:.2f}% | Coupons, pull to par and roll-down",
         f"The longest bond carries {share:.0f}% of the risk",
-        f"{longest.name} repays last, in {longest['maturity']:%Y}.",
+        f"{longest.name} repays last, in {longest['maturity']:%Y}. The longer I wait for the "
+        "money, the higher the bond’s duration and the harder its price falls when yields rise. "
         f"I hold {longest['quantity']} of each bond, so one in {words.in_words(len(bonds))} "
         f"ends up with {share:.0f}% of the risk.",
         f"A repeat of March 2026 would cost PLN {-march['change']:,.0f}",
@@ -284,7 +287,8 @@ def test_sentences_on_overview(built):
         f"{rise['bund_change_bp']:.0f} basis points in Germany too, "
         f"{rise['spread_change_bp']:.0f} in Poland only",
         f"In the ten worst weeks for Polish stocks since {history} they gained "
-        f"{words.times((weeks > 0).sum())} and lost {words.times((weeks < 0).sum())}.",
+        f"{words.times((weeks > 0).sum())} and lost {words.times((weeks < 0).sum())}. Here’s the "
+        "correlation with WIG20 by year.",
         f"{facts.at['largest difference from the fixing', 'number']:.1f} bp | The biggest",
         f"{facts.at['average difference from the reference curve', 'number']:.1f} bp | "
         f"The average difference from 2 to {last} years.",
@@ -292,22 +296,24 @@ def test_sentences_on_overview(built):
         f"PLN {abs(amount['unexplained']):,.0f} | That’s how much of a "
         f"PLN {amount['actual result']:,.0f} result my model couldn’t explain.",
         f"Prices are from {words.day(facts.at['valuation day', 'date'])}. "
-        f"My history starts in {history},",
+        f"My history starts in {history}, so the model has seen only a few years of the market. "
+        "Totals can differ by 1 because of rounding.",
     ]
+
+
+def test_sentences_on_overview(built):
     page = " | ".join(built.page.sentences())
-    assert [sentence for sentence in expected if sentence not in page] == []
+    assert [text for text in sentences_on_overview(built) if text not in page] == []
 
 
-def test_descriptions_for_screen_readers(built):
+def descriptions_for_screen_readers(built):
     """The same numbers as on the hill (every second year), above the bars and at whole steps."""
     rates = built.tables["curve_yearly"]["spot_pct"].iloc[::2]
     correlation = single_years(built.tables["equity_correlation"])["correlation"]
     band = built.tables["equity_correlation"].at["last 52 weeks", "band"]
     results = built.tables["returns_grid"]["result"]
     moves = zip(["−3 pp", "−2 pp", "−1 pp", "no move", "+1 pp", "+2 pp", "+3 pp"], range(-3, 4))
-    spoken = [text for names, text in built.page.texts if "sr" in names]
-    assert spoken.pop() == spoken[1]  # the correlation by year is also on Bonds vs stocks
-    assert spoken == [
+    return [
         "The curve today: " + ", ".join(
             f"{year} year{'' if year == 1 else 's'} {rate:.2f}%" for year, rate in rates.items()
         ) + ". The slider moves all of it.",
@@ -320,7 +326,13 @@ def test_descriptions_for_screen_readers(built):
     ]
 
 
-def test_examples_in_the_panel(built):
+def test_descriptions_for_screen_readers(built):
+    spoken = [text for names, text in built.page.texts if "sr" in names]
+    assert spoken.pop() == spoken[1]  # the correlation by year is also on Bonds vs stocks
+    assert spoken == descriptions_for_screen_readers(built)
+
+
+def examples_in_the_panel(built):
     """The formula and the example of every term, written once more without ``texts.CELLS``."""
     tables, bonds = built.tables, by_maturity(built)
     shortest, longest, own = bonds.index[0], bonds.index[-1], bonds.iloc[-1]
@@ -342,14 +354,16 @@ def test_examples_in_the_panel(built):
     band = tables["equity_correlation"].at["last 52 weeks", "band"]
     amount, dates = tables["explain"]["amount"], tables["summary"]["date"]
     share = abs(amount["unexplained / actual result"])
-    expected = {
+    return {
         "coupon": f"{longest} pays {own['coupon_pct']:.2f}%, so PLN {coupon:.2f} every "
-                  f"{own['maturity']:%B} until {own['maturity']:%Y}.",
+                  f"{own['maturity']:%B} until {own['maturity']:%Y}. Then it also returns the "
+                  "PLN 1,000.",
         "dirty": f"{longest}: {clean} + {price['accrued_interest']:,.2f} = PLN {dirty}.",
         "ytm": f"At {price['ytm_pct']:.2f}% a year the {words.in_words(count)} payments of "
-               f"{longest} are worth PLN {dirty}.",
+               f"{longest} are worth PLN {dirty}. When the yield goes up, the price goes down.",
         "dmac": f"{longest} repays in {price['years_to_maturity']:.1f} years, but its duration is "
-                f"{bond['macaulay_duration']:.2f}.",
+                f"{bond['macaulay_duration']:.2f}. The yearly coupons come earlier and pull the "
+                "average down.",
         "dmod": f"{longest}: {bond['macaulay_duration']:.2f} / {1 + price['ytm_pct'] / 100:.4f} = "
                 f"{bond['modified_duration']:.2f}. So a 1 pp rise takes about "
                 f"{bond['modified_duration']:.1f}% off its price. The shortest bond, {shortest}, "
@@ -362,21 +376,24 @@ def test_examples_in_the_panel(built):
         "share": f"share = {bond['position_dv01']:,.1f} / {whole['position_dv01']:,.1f} = "
                  f"{bond['dv01_share_pct']:.0f}% | {longest} is only "
                  f"{bond['value_share_pct']:.0f}% of the value, but it repays last and carries "
-                 f"{bond['dv01_share_pct']:.0f}%",
+                 f"{bond['dv01_share_pct']:.0f}% of the risk.",
         "curve": f"I built it from {curve_bonds} bonds. One year pays {rates[1]:.2f}% and "
                  f"{words.in_words(last)} years {rates[last]:.2f}%.",
         "boot": f"s1 → s2 → … → s{curve_bonds} | I start with the shortest bond. When I "
-                f"reach {longest}, its earlier payments already have rates",
+                f"reach {longest}, its earlier payments already have rates, so only the last one "
+                "is unknown.",
         "fwd": f"Two years at {rates[2]:.2f}% pay the same as one year at {rates[1]:.2f}% and the "
                f"next one at {tables['curve_yearly'].at[2, 'forward_pct']:.2f}%.",
-        "bp": f"rose by {march['polish_change_bp']:.0f} bp, so by "
+        "bp": "In March 2026 the Polish 10-year yield "
+              f"rose by {march['polish_change_bp']:.0f} bp, so by "
               f"{march['polish_change_bp'] / 100:.2f} pp.",
-        "spread": f"It widened by {march['spread_change_bp']:.0f} bp in March 2026.",
+        "spread": f"It widened by {march['spread_change_bp']:.0f} bp in March 2026. Part of it is "
+                  "credit risk, and part comes from the currency and different interest rates.",
         "par": f"{longest} costs {clean}, so it has {1000 - price['clean_price']:,.2f} to climb. "
                f"{above} costs {prices.at[above, 'clean_price']:,.2f} and slowly loses the extra.",
         "roll": f"s{last} = {rates[last]:.2f}% → s{last - 1} = {rates[last - 1]:.2f}% | "
                 f"In my portfolio it’s worth PLN {worth:,.0f} a year, {roll_down:.1f}% of the "
-                "value",
+                "value, as long as the curve doesn’t move.",
         "ret": f"{coupons:.1f}% from coupons, {pull_to_par:.1f}% because prices drift towards "
                f"1,000, and {roll_down:.1f}% because a shorter bond gets a lower yield.",
         "be": f"For the portfolio {room.at[WHOLE, 'ytm_pct']:.2f} / "
@@ -385,7 +402,8 @@ def test_examples_in_the_panel(built):
               f"{room.at[WHOLE, 'full_break_even_pp']:.2f} when repriced in full. {longest} has "
               f"room for only {room.at[longest, 'full_break_even_pp']:.1f} pp.",
         "var": f"VaR = {words.ordinal(int(month['worst']))} worst of {month['windows']:,.0f} | "
-               f"It’s PLN {month['var']:,.0f}, or {month['var_pct']:.1f}% of the portfolio.",
+               f"It’s PLN {month['var']:,.0f}, or {month['var_pct']:.1f}% of the portfolio. It "
+               "says nothing about how bad the other five months get.",
         "es": f"ES = average of the {month['worst']:.0f} worst | VaR is PLN {month['var']:,.0f}, "
               f"the mildest of these {month['worst']:.0f} months. Their average is "
               f"PLN {month['es']:,.0f}.",
@@ -398,38 +416,56 @@ def test_examples_in_the_panel(built):
                f"chance. Only {words.listed(stand_out)} stand out.",
         "pl": f"From {words.period(dates['valuation day'], dates['later fixing'])} the portfolio "
               f"earned PLN {amount['actual result']:,.0f}. My model missed "
-              f"PLN {abs(amount['unexplained']):,.0f}, less than {np.floor(share) + 1:.0f}%.",
+              f"PLN {abs(amount['unexplained']):,.0f}, less than {np.floor(share) + 1:.0f}%. No "
+              "coupon was paid in that time, so the first part is accrued interest.",
     }
+
+
+def bond_after_a_year(built):
+    last = len(built.tables["curve_yearly"])
+    return (f"After a year {words.bond_of(last)} is {words.bond_of(last - 1)}. The curve slopes up, "
+            "so its yield falls and its price rises.")
+
+
+def test_examples_in_the_panel(built):
+    expected = examples_in_the_panel(built)
     panel = {
         term: " | ".join(text for names, text in built.page.texts if f"term-{term}" in names)
         for term in expected
     }
     assert {term: panel[term] for term in expected if expected[term] not in panel[term]} == {}
     assert len(expected) == 22
-    assert f"After a year {words.bond_of(last)} is {words.bond_of(last - 1)}." in panel["roll"]
+    assert bond_after_a_year(built) in panel["roll"]
 
 
-def test_captions_of_the_drawings(built):
+def captions_of_the_drawings(built):
     """Captions with a name, a date or a number."""
     bonds, facts = by_maturity(built), built.tables["summary"]["date"]
     longest, last = bonds.index[-1], len(built.tables["curve_yearly"])
     balance = built.tables["risk"].at[longest, "macaulay_duration"]
     actual = built.tables["explain"].at["actual result", "amount"]
+    return {
+        "cap-coupon": f"What one {longest} still pays, in PLN",
+        "cap-dirty": f"{longest} on {words.day(facts['valuation day'])}, in PLN",
+        "cap-ytm": f"Price of {longest} for each yield",
+        "cap-dmac": f"Payments of {longest} balance at {balance:.2f} years",
+        "cap-share": f"{words.in_words(len(bonds)).capitalize()} bonds: share of value and of risk",
+        "cap-roll": f"My curve: {last} years today, {last - 1} years next year",
+        "cap-pl": f"One real month: PLN {actual:,.0f}",
+        # This drawing must not look like real data, because it is not.
+        "cap-rho": "What the number looks like. The points are made up.",
+    }
+
+
+def test_captions_of_the_drawings(built):
     captions = {
         name: text for names, text in built.page.texts for name in names if name.startswith("cap-")
     }
-    assert captions["cap-coupon"] == f"What one {longest} still pays, in PLN"
-    assert captions["cap-dirty"] == f"{longest} on {words.day(facts['valuation day'])}, in PLN"
-    assert captions["cap-ytm"] == f"Price of {longest} for each yield"
-    assert captions["cap-dmac"] == f"Payments of {longest} balance at {balance:.2f} years"
-    assert captions["cap-share"].startswith(f"{words.in_words(len(bonds)).capitalize()} bonds:")
-    assert captions["cap-roll"] == f"My curve: {last} years today, {last - 1} years next year"
-    assert captions["cap-pl"] == f"One real month: PLN {actual:,.0f}"
-    # This drawing must not look like real data, because it is not.
-    assert captions["cap-rho"] == "What the number looks like. The points are made up."
+    expected = captions_of_the_drawings(built)
+    assert {name: captions[name] for name in expected} == expected
 
 
-def test_table_of_bonds(built):
+def table_of_bonds(built):
     """Every row of the table on Overview, from the shortest bond to the longest one."""
     risk, prices = built.tables["risk"], built.tables["pricing"]
     results, payments = built.tables["scenarios_grid"].loc[1]["change"], built.tables["payments"]
@@ -445,16 +481,21 @@ def test_table_of_bonds(built):
             f"{bond['convexity']:.1f}", f"{bond['position_dv01']:,.1f}",
             f"{bond['dv01_share_pct']:.1f}%", f"−{-results[series]:,.0f}",
         ]
-    table = [text for text in built.page.texts if "tab-overview" in text[0]]
-    assert [text for names, text in table if "tbody" in names] == expected
-    marked = ["longest" in names for names, _ in table if "tbody" in names]
-    assert marked == [False] * (len(expected) - 9) + [True] * 9  # only the last row
-
     whole = risk.loc[WHOLE]
-    assert [text for names, text in table if "tfoot" in names][2:] == [
-        f"{whole['modified_duration']:.2f}", f"{whole['convexity']:.1f}",
-        f"{whole['position_dv01']:,.1f}", "100%", f"−{-results[WHOLE]:,.0f}",
+    return expected, [
+        "Portfolio", "now5 years10", f"{whole['modified_duration']:.2f}",
+        f"{whole['convexity']:.1f}", f"{whole['position_dv01']:,.1f}", "100%",
+        f"−{-results[WHOLE]:,.0f}",
     ]
+
+
+def test_table_of_bonds(built):
+    rows, footer = table_of_bonds(built)
+    table = [text for text in built.page.texts if "tab-overview" in text[0]]
+    assert [text for names, text in table if "tbody" in names] == rows
+    marked = ["longest" in names for names, _ in table if "tbody" in names]
+    assert marked == [False] * (len(rows) - 9) + [True] * 9  # only the last row
+    assert [text for names, text in table if "tfoot" in names] == footer
 
 
 def test_sizes_on_overview(built):
@@ -476,7 +517,7 @@ def test_sizes_on_overview(built):
     assert bars == pytest.approx(100 * shares / shares.max(), abs=0.06)
 
 
-def test_labels_of_the_drawings(built):
+def labels_of_the_drawings(built):
     """Everything written on the drawings in the panel, in the order of drawing."""
     tables, bonds = built.tables, by_maturity(built)
     shortest, *_, longest = bonds.index
@@ -496,7 +537,7 @@ def test_labels_of_the_drawings(built):
     def in_pairs(values, spec, captions):
         return list(chain.from_iterable(zip((format(x, spec) for x in values), captions)))
 
-    expected = {
+    return {
         "coupon": [f"{coupon:.2f}", f"{1000 + coupon:,.2f}", first_year, last_year,
                    f"{words.in_words(len(dates))} coupons and the principal"],
         "dirty": [f"Clean {price['clean_price']:,.2f}", f"accrued {price['accrued_interest']:,.2f}",
@@ -533,6 +574,10 @@ def test_labels_of_the_drawings(built):
         "pl": ["interest", "par", "roll", "yields", "rest", "result",
                f"{abs(tables['explain'].at['unexplained', 'amount']):,.0f}"],
     }
+
+
+def test_labels_of_the_drawings(built):
+    expected = labels_of_the_drawings(built)
     drawn = {term: [] for term in expected}
     for names, text in built.page.texts:
         if "term" in names and "svg" in names:
@@ -540,7 +585,93 @@ def test_labels_of_the_drawings(built):
     assert drawn == expected
 
 
+def test_no_other_number_on_overview_in_the_panel_and_in_the_footer(built):
+    """The tests above and below check every text with a result. A new one has to be added there.
+
+    The other tabs have the same rule in ``test_tabs.check``.
+    """
+    rows, footer = table_of_bonds(built)
+    left = built.tables["pricing"]["years_to_maturity"]
+    march, shown_now = built.tables["spread"].iloc[0], slider_texts(built, 4)
+    years = single_years(built.tables["equity_correlation"])["correlation"]
+    in_words = [
+        *sentences_on_overview(built), *descriptions_for_screen_readers(built),
+        *examples_in_the_panel(built).values(), bond_after_a_year(built),
+        *captions_of_the_drawings(built).values(),
+    ]
+    alone = {
+        *rows, *footer, *chain.from_iterable(labels_of_the_drawings(built).values()),
+        *shown_now.values(),
+        *(f"{left[series]:.1f} years" for series in built.portfolio["series"]),
+        f"{shown_now['shift']}{shown_now['total']}",  # the second one is for phones
+        # the bars of March 2026 and of the correlation by year
+        *(f"{march[name]:.0f}" for name in ("bund_change_bp", "spread_change_bp")),
+        *(words.show(rho, "+.2f") for rho in years),
+        *(year if place == 0 else f"’{year[2:]}" for place, year in enumerate(years.index)),
+    }
+    shown = [
+        text for names, text in built.page.texts
+        if "tab-overview" in names or not any(name.startswith("tab-") for name in names)
+    ]
+    assert len(shown) > 200
+    assert [
+        text for text in shown
+        if numbers(text) and text not in alone and not any(text in one for one in in_words)
+    ] == []
+
+
 # --- The slider ----------------------------------------------------------------------------------
+
+
+def slider_texts(built, position):
+    """All texts that change with the slider, written once more. 4 is +1 pp."""
+    grid, year = built.tables["scenarios_grid"], built.tables["returns_grid"]
+    rates, show = built.tables["curve_yearly"]["spot_pct"], words.show
+
+    def move(shift):
+        if not shift:
+            return "don’t move"
+        way, unit = "rise" if shift > 0 else "fall", "point" if abs(shift) == 1 else "points"
+        return f"{way} by {abs(shift):g} percentage {unit}"
+
+    # Overview stops at 2 pp
+    shift = max(-2, min(position / 4, 2))
+    rows = grid.loc[shift]
+    total, by_duration = (round(rows.at[WHOLE, name]) for name in ("change", "from_duration"))
+    word = "gain" if total > 0 else "loss"
+    shown = {
+        "move": move(shift), "shift": f"{show(shift, '+.2f')} pp",
+        "outcome": f"{'gains' if total > 0 else 'loses'} PLN {abs(total):,}" if total
+        else "keeps its value",
+        "title": f"The longer the bond, the larger the {word}" if total
+        else "No change on any bond",
+        "total": show(total, "+,"), "by_duration": show(by_duration, "+,"),
+        "rest": show(total - by_duration, ","),
+    }
+    for series in built.portfolio["series"]:
+        shown[f"{series}_change"] = show(rows.at[series, "change"], "+,.0f")
+        shown[f"{series}_pct"] = f"{show(rows.at[series, 'change_pct'], '+.1f')}%"
+    shown |= {f"hill_{one}": f"{rates[one] + shift:.2f}%" for one in rates.index[::2]}
+
+    # Scenarios and One-year return go to 3 pp
+    shift = position / 4
+    whole, result = grid.loc[(shift, WHOLE)], round(year.at[shift, "result"])
+    total, by_duration = round(whole["change"]), round(whole["from_duration"])
+    earned = "lose" if result < 0 else "still earn" if shift > 0 else "earn"
+    return shown | {
+        "wide_shift": f"{show(shift, '+.2f')} pp", "wide_total": show(total, "+,"),
+        "wide_by_duration": show(by_duration, "+,"), "wide_rest": show(total - by_duration, "+,"),
+        "wide_pct": f"{show(whole['change_pct'], '+.2f')}%",
+        "year_move": move(shift), "year_outcome": f"{earned} PLN {abs(result):,}",
+        "year_total": show(result, "+,"),
+        "year_change": show(year.at[shift, "yield_change"], "+,.0f"),
+    }
+
+
+def test_every_text_at_every_position_of_the_slider(built):
+    for position, step in built.page.steps.items():
+        shown = {name: text.replace("\u00a0", " ") for name, text in step["texts"].items()}
+        assert shown == slider_texts(built, position)
 
 
 def number(text):
@@ -570,7 +701,7 @@ def test_overview_follows_the_slider_up_to_two_percentage_points(built):
 
 
 def test_scenarios_and_one_year_return_follow_the_slider(built):
-    """All 25 positions of the slider, from -3 to +3 pp, with every sentence written once more."""
+    """The numbers at all 25 positions of the slider, from -3 to +3 pp."""
     whole = built.tables["scenarios_grid"].xs(WHOLE, level="series")
     year = built.tables["returns_grid"]
     for position, step in built.page.steps.items():
@@ -584,13 +715,6 @@ def test_scenarios_and_one_year_return_follow_the_slider(built):
         assert number(shown["wide_pct"]) == pytest.approx(change["change_pct"], abs=0.00501)
         assert number(shown["year_total"]) == round(result)
         assert number(shown["year_change"]) == round(year.at[shift, "yield_change"])
-
-        moved = "points" if abs(shift) != 1 else "point"
-        way = "rise" if shift > 0 else "fall"
-        sentence = f"{way} by {abs(shift):g} percentage {moved}" if shift else "don’t move"
-        assert shown["year_move"] == sentence
-        earned = "lose" if result < 0 else "still earn" if shift > 0 else "earn"
-        assert shown["year_outcome"] == f"{earned} PLN\u00a0{abs(result):,.0f}"
 
 
 def test_page_opens_on_plus_one_percentage_point(built):

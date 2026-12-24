@@ -80,18 +80,21 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
+  // On narrow screens the menu is longer than the screen and scrolls to the open tab.
+  function scrollMenu() {
+    document.querySelector(".tab[aria-current]")
+      .scrollIntoView({ block: "nearest", inline: "center" });
+  }
+
   // The tabs share one panel, so it moves to the tab that is open.
   function openTab(name) {
     const tab = document.getElementById(`tab-${name}`) || document.getElementById("tab-overview");
     all(".page").forEach((other) => { other.hidden = other !== tab; });
     all(".tab").forEach((button) => {
-      const current = `tab-${button.dataset.tab}` === tab.id;
-      button.toggleAttribute("aria-current", current);
-      if (current) {
-        button.setAttribute("aria-current", "page");
-        button.scrollIntoView({ block: "nearest", inline: "center" });
-      }
+      if (`tab-${button.dataset.tab}` === tab.id) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
     });
+    scrollMenu();
     tab.querySelector(".grid")?.append(panel);
     showTerm(tab.dataset.start);
     scrollTo(0, 0);
@@ -120,6 +123,7 @@ document.addEventListener("DOMContentLoaded", () => {
   labelTheme();
   showStep(sliders[0].defaultValue);
   openTab(address.get("tab") || "overview");
+  document.fonts.ready.then(scrollMenu); // the names in the menu are wider in the right font
 
   // The opening animation takes 1.1 seconds. Later changes are faster.
   if (page.classList.contains("intro")) {

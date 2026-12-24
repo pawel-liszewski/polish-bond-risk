@@ -206,6 +206,69 @@ def test_every_chart_has_a_description(built):
     ]
 
 
+# --- Phones and narrow screens -------------------------------------------------------------------
+
+UNITS = {"pp", "bp", "percentage", "basis"} | {
+    f"{unit}{end}" for unit in ("year", "month", "week", "day") for end in ("", "s")
+}
+
+
+def apart(text):
+    """Numbers divided from their unit, their month or from PLN by a space that can end a line."""
+    parts = re.split("[ \n]+", text)
+    return [
+        f"{first} {second}" for first, second in zip(parts, parts[1:])
+        if (first.strip("(") == "PLN" and re.match(r"[+−]?\d", second))
+        or (first[-1:].isdigit() and (
+            second.strip(".,:;)") in UNITS
+            or second[:3] in "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+        ))
+    ]
+
+
+def test_numbers_apart_from_units_would_be_found():
+    text = "In 2 years, 20 November 2026, (PLN 5) and 1\npp, but 5 of 10, 16 bonds, PLN\u00a05"
+    assert apart(text) == ["2 years,", "20 November", "(PLN 5)", "1 pp,"]
+
+
+def test_no_line_ends_between_a_number_and_its_unit(built):
+    page = built.page
+    shown = [text for names, text in page.raw if not {"aria-label", "aria-valuetext"} & set(names)]
+    assert [part for text in shown for part in apart(text)] == []
+    assert sum(text.count("\u00a0") for text in shown) > 100
+    for step in page.steps.values():
+        assert [part for text in step["texts"].values() for part in apart(text)] == []
+    # A hard space doesn't work in front of a button, so there the whole phrase is in one line.
+    whole = re.findall(r'<span class="whole">\d+&nbsp;<button', built.html)
+    assert len(whole) == built.html.count("&nbsp;<button") == 2
+    assert ".whole { white-space: nowrap; }" in page.style
+
+
+def test_menu_goes_under_the_name_of_the_page_up_to_1240_pixels(built):
+    """Wider the header is one row that can't break, so the button never falls under the menu."""
+    wide, narrow = without_fonts(built.page.style).split("@media (max-width: 1240px) {")
+    assert ".bar { flex-wrap: wrap; }" in narrow.split("@media")[0]
+    assert ".nav { order: 3;" in narrow.split("@media")[0]
+    assert "flex-wrap" not in re.search(r"\.bar \{[^}]*\}", wide)[0]
+
+
+def test_no_text_is_smaller_than_13_pixels(built):
+    style = without_fonts(built.page.style)
+    sizes = re.findall(r"font(?:-size)?: (?:\d+ )?(?:clamp\()?([\d.]+)px", style)
+    sizes += re.findall(r'font-size="([\d.]+)"', built.html)
+    assert len(sizes) > 50
+    assert min(map(float, sizes)) == 13
+
+
+def test_the_last_but_one_rate_can_hide_because_the_table_has_it(built):
+    """On narrow screens there is no room for the caption of year 8 next to the one of year 9."""
+    rates = built.tables["curve_yearly"]["spot_pct"]
+    page = built.html.split('id="tab-curve"')[1]
+    hidden = re.findall(r'<div class="spot beside[^>]*>([^<]+)<', page)
+    assert hidden == [f"{rates.iloc[-2]:.2f}%"]
+    assert f"<td data-term=\"curve\">{hidden[0]}</td>" in page
+
+
 # --- The number of tests -------------------------------------------------------------------------
 
 

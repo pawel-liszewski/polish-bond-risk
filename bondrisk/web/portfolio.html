@@ -1,6 +1,6 @@
 <section class="field pad">
 <div class="wrap headline">
-<h1 class="h1">These $bond_count bonds will pay me PLN&nbsp;$paid_total by&nbsp;$longest_year.</h1>
+<h1 class="h1">These $bond_count bonds will pay me PLN $paid_total by&nbsp;$longest_year.</h1>
 <p class="sub">They’re worth PLN $value today. The payments are PLN $paid_principal of principal and PLN $paid_coupons of <button type="button" class="tb" data-term="coupon">coupons</button>. I hold $quantity of each bond.</p>
 </div>
 <div class="wrap">
@@ -10,7 +10,7 @@ $yearly_payments
 
 <section class="ground pad">
 <div class="wrap year-names" aria-hidden="true">$payment_years</div>
-<div class="wrap about">What the portfolio pays me each year, in PLN. Black is the principal of the bond that ends that year, white is coupons.</div>
+<div class="wrap about">What the portfolio pays me each year, in PLN<span class="phone"> thousand</span>. Black is the principal of the bond that ends that year, white is coupons.</div>
 <div class="wrap kpis">
 <div><div class="kn"><button type="button" class="tb" data-term="dirty">Value today</button></div><div class="kv">PLN $value</div><div class="kt">$quantity of each bond at the dirty price of $valuation_day.</div></div>
 <div><div class="kn"><button type="button" class="tb" data-term="ytm">Average yield</button></div><div class="kv">$average_yield%</div><div class="kt">Yield to maturity, weighted by value.</div></div>
@@ -24,7 +24,7 @@ $yearly_payments
 <div class="o1">
 <h2 class="h2">What I hold and what it costs</h2>
 <p class="lead">The market quotes the clean price. A buyer pays the <button type="button" class="tb" data-term="dirty">dirty price</button>, with the interest that has built up since the last coupon.</p>
-<div class="scroll"><table class="t" style="min-width: 680px">
+<div class="scroll"><table class="t" style="min-width: 670px">
 <thead><tr>
 <th scope="col" style="width: 10%">Bond</th>
 <th scope="col" style="width: 10%" data-term="coupon"><button type="button" class="tb" data-term="coupon">Coupon</button></th>

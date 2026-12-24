@@ -42,6 +42,7 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: "Public
 .more { margin: 18px 0 0; }
 .next { margin: 34px 0 0; }
 .tone { color: var(--tone); }
+.whole { white-space: nowrap; } /* a number and its unit, when the unit is a button */
 sub { font-size: 0.75em; line-height: 0; }
 /* White under a word in the headline means: the slider changes this. */
 .box { background: #ffffff; padding: 0 0.14em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
@@ -74,15 +75,15 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid 
 
 .pad { padding-left: max(20px, 5vw); padding-right: max(20px, 5vw); }
 .wrap { max-width: 1240px; margin: 0 auto; }
-.bar { display: flex; flex-wrap: wrap; align-items: center; column-gap: 34px; }
-.brand { display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 0; border: 0; background: transparent; color: inherit; font-size: 18px; font-stretch: 110%; letter-spacing: inherit; white-space: nowrap; cursor: pointer; }
+.bar { display: flex; align-items: center; column-gap: 34px; }
+.brand { flex: none; display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 0; border: 0; background: transparent; color: inherit; font-size: 18px; font-stretch: 110%; letter-spacing: inherit; white-space: nowrap; cursor: pointer; }
 .nav { flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .nav::-webkit-scrollbar { display: none; }
 .nav div { display: flex; gap: 2px; }
 .tab { padding: 21px 11px 17px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: inherit; font: inherit; font-size: 15px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .tab:hover { background: var(--raise); }
 .tab[aria-current] { border-bottom-color: var(--main); font-weight: 700; }
-.theme { display: flex; align-items: center; gap: 9px; min-height: 38px; margin-left: auto; padding: 0 13px; }
+.theme { flex: none; display: flex; align-items: center; gap: 9px; min-height: 38px; margin-left: auto; padding: 0 13px; }
 
 .field { background: var(--accent); color: var(--on); overflow: hidden; }
 .ground { background: #17181c; color: #ffffff; }
@@ -214,6 +215,7 @@ footer a { font-weight: 600; text-underline-offset: 4px; white-space: nowrap; }
 
 .split { display: flex; gap: 3px; margin-top: 8px; }
 .split > div { box-sizing: border-box; min-width: 0; }
+.split .apart { padding-right: 10px; } /* inside the part, so its width stays exact */
 .split.big { height: 84px; margin-top: 16px; font-size: 30px; font-weight: 700; line-height: 1; }
 .split.big > div { padding: 12px 0; text-indent: 14px; border-radius: 3px 0 0 3px; background: var(--quiet); color: var(--qi); }
 .split.big > div + div { border-radius: 0 3px 3px 0; background: var(--accent); color: var(--on); }
@@ -280,7 +282,7 @@ footer a { font-weight: 600; text-underline-offset: 4px; white-space: nowrap; }
 /* --- Scenarios and One-year return: charts with the slider under them -------------------------------------- */
 
 /* The chart has the margins of the slider, so the marker stands exactly over the knob. The script
-   changes --at, --pull, --dot, --box, --stem and --zero, which are explained in tabs.py. */
+   changes --at, --pull, --dot, --box, --captions, --stem and --zero, which are explained in tabs.py. */
 .chart { position: relative; margin: 26px 16px 0; }
 .chart > .marker, .chart > .marker-dot, .chart > .result { position: absolute; left: var(--at); }
 .marker { top: 0; bottom: 0; margin-left: -1px; border-left: 2px solid var(--on); }
@@ -416,6 +418,23 @@ footer a { font-weight: 600; text-underline-offset: 4px; white-space: nowrap; }
 
 /* --- Smaller screens ---------------------------------------------------------------------------------------- */
 
+@media (max-width: 1270px) {
+  .bar { column-gap: 24px; } /* the scroll bar takes 15 pixels in Windows */
+}
+/* The menu goes under the name of the page and the button, because it has no room between them. In
+   tables the longest word decides about the narrowest column, so the headers never touch. */
+@media (max-width: 1240px) {
+  .bar { flex-wrap: wrap; }
+  .t { table-layout: auto; }
+  :is(#tab-overview, #tab-portfolio) .t :is(th, td) { padding-right: 8px; } /* many columns */
+  :is(#tab-overview, #tab-portfolio) .t th:first-child { padding-left: 8px; }
+  #tab-portfolio .t td { white-space: nowrap; }
+  #tab-overview .t td.pays { padding-right: 10px; }
+  .pay { min-width: 114px; } /* its axis has three captions */
+  .nav { order: 3; flex-basis: 100%; margin: 0 -11px; }
+  .tab { padding-top: 10px; padding-bottom: 13px; }
+  .bar { min-height: 60px; }
+}
 @media (max-width: 1220px) {
   .sg { grid-template-columns: minmax(0, 0.55fr) minmax(0, 1fr); column-gap: 40px; }
   .grid { display: flex; flex-direction: column; align-items: stretch; gap: 36px; }
@@ -425,15 +444,22 @@ footer a { font-weight: 600; text-underline-offset: 4px; white-space: nowrap; }
   .o3 { order: 3; }
   .o3 > .panel:first-child { margin-top: 0; }
 }
+@media (max-width: 900px) {
+  .peak .beside { display: none; } /* no room next to the last rate, and it is in the table too */
+  .gain-label, .duration-label { opacity: var(--captions); } /* the white box would cover them */
+  .yearly .principal { font-size: 13px; }
+}
+@media (max-width: 830px) {
+  #tab-overview .bc > .hp { display: none; } /* no room for bars, the numbers stay */
+}
 @media (max-width: 760px) {
   .headline { grid-template-columns: minmax(0, 1fr); }
-  .nav { order: 3; flex-basis: 100%; margin: 0 -11px; }
-  .tab { padding-top: 10px; padding-bottom: 13px; }
-  .bar { min-height: 60px; }
   .sg { grid-template-columns: minmax(0, 1fr); }
   .eq { display: none; }
   .pb { display: block; }
   .var-label { transform: translateX(-100%); padding: 0 6px 0 0; text-align: right; } /* off the hill */
+  .yearly .hp { display: none !important; } /* the columns are too narrow for whole amounts */
+  .yearly .phone, .about .phone { display: inline; }
 }
 @media (max-width: 620px) {
   .hp { display: none !important; }
@@ -447,10 +473,15 @@ footer a { font-weight: 600; text-underline-offset: 4px; white-space: nowrap; }
   .bars h2 { min-height: 2.7em; }
   .phone { display: inline; }
   div.phone { display: block; }
-  .yearly .paid { font-size: 12px; letter-spacing: -0.02em; }
+  .peak .forward { font-size: 13px; letter-spacing: -0.02em; }
+  #tab-risk .with-bar { padding-left: 14px; }
 }
 @media (max-width: 380px) {
+  .kv { font-size: 23px; }
   .hm { min-height: 5.85em; }
+}
+/* Here the headline of One-year return needs a fourth line at some positions of the slider. */
+@media (max-width: 440px), (min-width: 761px) and (max-width: 830px) {
   .headline .hr { min-height: 4.7em; }
 }
 @media (prefers-reduced-motion: reduce) {

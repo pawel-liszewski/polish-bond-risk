@@ -598,7 +598,7 @@ def overview_step(tables, portfolio, shift):
     else:
         tone = "loss" if total < 0 else "gain"
         title = f"The longer the bond, the larger the {tone}"
-        outcome = f"{'loses' if total < 0 else 'gains'} PLN\u00a0{show(abs(total), ',')}"
+        outcome = f"{'loses' if total < 0 else 'gains'} PLN {show(abs(total), ',')}"
     texts = {
         "move": move_of_yields(shift), "outcome": outcome, "title": title,
         "shift": f"{show(shift, '+.2f')} pp", "total": show(total, "+,"),
@@ -626,7 +626,7 @@ def chart_step(tables, shift):
     year = tables["returns_grid"]
     total, by_duration = round(whole.at[shift, "change"]), round(whole.at[shift, "from_duration"])
     result = round(year.at[shift, "result"])
-    outcome = f"{'earn' if result > 0 else 'lose'} PLN\u00a0{show(abs(result), ',')}"
+    outcome = f"{'earn' if result > 0 else 'lose'} PLN {show(abs(result), ',')}"
     texts = {
         "wide_shift": f"{show(shift, '+.2f')} pp",
         "wide_total": show(total, "+,"),
