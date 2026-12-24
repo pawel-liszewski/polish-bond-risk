@@ -17,8 +17,9 @@ The backtest covers the daily VaR from the last 250 days. It says nothing direct
 VaR, which uses the whole history.
 
 Run ``python -m bondrisk.var`` to write ``output/var.csv`` (VaR and ES), ``output/var_check.csv``
-(the quick formula), ``output/var_results.csv`` (all monthly results), ``output/backtest.csv``
-(every day of the backtest) and ``output/backtest_years.csv`` (exceedances by year).
+(the quick formula), ``output/var_results.csv`` (all monthly results), ``output/var_periods.csv``
+(the periods behind the worst of them), ``output/backtest.csv`` (every day of the backtest) and
+``output/backtest_years.csv`` (exceedances by year).
 """
 
 import math
@@ -130,17 +131,45 @@ def expected_shortfall(results, level):
     return float(-worst_results(results, level).mean())
 
 
-def separate_periods(results, level, days):
-    """Number of separate periods behind the k worst results.
+def worst_periods(results, level, days):
+    """The k worst results grouped into separate periods: a list with their places in ``results``.
 
     Windows of h trading days (``days``) share a day when they end less than h days apart, so one
     bad month gives many of the worst results. A new period starts when a window ends at least h
-    days after the previous one of the worst. Few periods mean that VaR and ES depend on a few
-    events, however many windows there are. The results must be in the order of the days.
+    days after the previous one of the worst. The results must be in the order of the days.
     """
     worst = tail_count(len(results), level)
-    positions = np.sort(np.argsort(np.asarray(results), kind="stable")[:worst])
-    return 1 + int(np.sum(np.diff(positions) >= days))
+    places = np.sort(np.argsort(np.asarray(results), kind="stable")[:worst])
+    return np.split(places, np.flatnonzero(np.diff(places) >= days) + 1)
+
+
+def separate_periods(results, level, days):
+    """Number of separate periods behind the k worst results, see ``worst_periods``.
+
+    Few periods mean that VaR and ES depend on a few events, however many windows there are.
+    """
+    return len(worst_periods(results, level, days))
+
+
+def period_table(results, levels, days):
+    """The periods of ``worst_periods`` with dates: one row per level and period.
+
+    ``first_end`` and ``last_end`` are the last days of the first and the last window in the
+    period, ``windows`` is the number of its windows among the k worst and ``largest_loss`` the
+    worst result of the period in PLN, as a positive number.
+    """
+    rows = []
+    for level in levels:
+        for places in worst_periods(results, level, days):
+            period = results.iloc[places]
+            rows.append({
+                "level_pct": 100 * level,
+                "first_end": f"{period.index[0]:%Y-%m-%d}",
+                "last_end": f"{period.index[-1]:%Y-%m-%d}",
+                "windows": len(period),
+                "largest_loss": -period.min(),
+            })
+    return pd.DataFrame(rows)
 
 
 # --- The quick formula --------------------------------------------------------------------
@@ -348,6 +377,7 @@ def report(portfolio, quotes, yields):
         "var.csv": var_table(versions, held["value"].sum()),
         "var_check.csv": check_table(checks, held["position_dv01"].sum()),
         "var_results.csv": results.assign(date=results["date"].dt.strftime("%Y-%m-%d")),
+        "var_periods.csv": period_table(month, LEVELS, MONTH),
         "backtest.csv": days.assign(date=days["date"].dt.strftime("%Y-%m-%d")),
         "backtest_years.csv": pd.concat(years, names=["version"]).reset_index(level="version"),
     }

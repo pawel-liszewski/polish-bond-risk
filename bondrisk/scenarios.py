@@ -16,7 +16,8 @@ today's portfolio. It is not the result of this portfolio in March 2026: some of
 not quoted yet, and the others had longer maturities and lower yields.
 
 Run ``python -m bondrisk.scenarios`` to write ``output/scenarios.csv`` (the portfolio),
-``output/scenarios_bonds.csv`` (single positions) and ``output/spread.csv`` (March 2026).
+``output/scenarios_bonds.csv`` (single positions), ``output/spread.csv`` (March 2026) and
+``output/scenarios_grid.csv`` (parallel shifts in small steps, for the slider on the dashboard).
 """
 
 import numpy as np
@@ -32,6 +33,8 @@ SCENARIOS = {
     "bear steepening": ([1, 10], [0.0, 0.01]),  # long rates rise, the 1-year rate does not
     "bear flattening": ([1, 10], [0.01, 0.0]),  # short rates rise, the 10-year rate does not
 }
+# Parallel shifts from -3 to +3 pp every 0.25 pp, keyed by the shift in percentage points
+GRID = {quarter / 4: ([1, 10], [quarter / 400] * 2) for quarter in range(-12, 13)}
 MARCH_2026 = ("2026-02-27", "2026-03-31")
 SPREAD_BOND = "DS1035"  # Polish 10-year bond in March 2026, 9.6 years to maturity
 
@@ -152,6 +155,35 @@ def portfolio_totals(table):
     return totals
 
 
+def grid_table(portfolio, quotes, spot_curve):
+    """All shifts of ``GRID``: the full valuation next to the two parts of the estimate, in PLN.
+
+    from duration  = -V * D_mod * dy
+    from convexity = V * 1/2 * Conv * dy^2
+
+    V: value of the position, D_mod: modified duration, Conv: convexity, dy: the shift as a
+    fraction. ``change`` comes from the full valuation, so what is left after both parts is the
+    error of the estimate. The first part changes its sign with the shift and the second one never
+    does. One row per shift and series; PORTFOLIO is the sum of all positions.
+    """
+    positions = scenario_table(portfolio, quotes, spot_curve, GRID)
+    held = risk.risk_table(portfolio, quotes).set_index("series").loc[positions["series"]]
+    modified, convexity = held["modified_duration"].array, held["convexity"].array
+    dy = positions["scenario"] / 100
+    table = pd.DataFrame({
+        "shift_pp": positions["scenario"],
+        "series": positions["series"],
+        "value": positions["value"],
+        "change": positions["change"],
+        "from_duration": positions["value"] * approximate_change(modified, 0, dy) + 0.0,
+        "from_convexity": positions["value"] * approximate_change(0, convexity, dy),
+    })
+    whole = table.drop(columns="series").groupby("shift_pp", as_index=False).sum()
+    table = pd.concat([table, whole.assign(series="PORTFOLIO")], ignore_index=True)
+    table.insert(4, "change_pct", 100 * table["change"] / table["value"])
+    return table.sort_values("shift_pp", kind="stable", ignore_index=True)
+
+
 def split_move(polish, bund):
     """Split a change in the Polish 10-year yield into the Bund part and the spread part.
 
@@ -192,25 +224,34 @@ def spread_table(yields_pl, yields_de, bond_yields):
     ])
 
 
-def main():
-    """Run all scenarios, split the March 2026 move, print the tables and save them."""
-    quotes = data.load_quotes()
-    yields_pl = data.load_yields(data.DATA_DIR / "yields_pl.csv", data.PL_TENORS)
-    yields_de = data.load_yields(data.DATA_DIR / "yields_de.csv", ["y10"])
-    bond_yields = [data.load_bond_yield(SPREAD_BOND, day) for day in MARCH_2026]
+def report(portfolio, quotes, yields_pl, yields_de, bond_yields):
+    """All tables of this module, keyed by the name of the output file.
 
+    bond_yields: yields of ``SPREAD_BOND`` on both days of ``MARCH_2026`` in percent.
+    """
     spot_curve = curve.bootstrap(curve.quoted_bonds(quotes))
     scenarios = SCENARIOS | {"March 2026": historical_shift(yields_pl, *MARCH_2026)}
-    positions = scenario_table(data.load_portfolio(), quotes, spot_curve, scenarios)
-    tables = {
+    positions = scenario_table(portfolio, quotes, spot_curve, scenarios)
+    return {
         "scenarios_bonds.csv": positions,
         "scenarios.csv": portfolio_totals(positions),
         "spread.csv": spread_table(yields_pl, yields_de, bond_yields),
+        "scenarios_grid.csv": grid_table(portfolio, quotes, spot_curve),
     }
+
+
+def main():
+    """Run all scenarios, split the March 2026 move, save the tables and print the short ones."""
+    yields_pl = data.load_yields(data.DATA_DIR / "yields_pl.csv", data.PL_TENORS)
+    yields_de = data.load_yields(data.DATA_DIR / "yields_de.csv", ["y10"])
+    bond_yields = [data.load_bond_yield(SPREAD_BOND, day) for day in MARCH_2026]
+    inputs = data.load_portfolio(), data.load_quotes(), yields_pl, yields_de, bond_yields
     pricing.OUTPUT_DIR.mkdir(exist_ok=True)
-    for name, table in tables.items():
+    for name, table in report(*inputs).items():
         table.round(6).to_csv(pricing.OUTPUT_DIR / name, index=False, lineterminator="\n")
-        print(table.round(2).to_string(index=False), end="\n\n")
+        short = len(table) <= 50
+        print(f"{name}: {len(table)} rows")
+        print(table.round(2).to_string(index=False) if short else "(not printed)", end="\n\n")
 
 
 if __name__ == "__main__":

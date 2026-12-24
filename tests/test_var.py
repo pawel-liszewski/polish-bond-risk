@@ -92,6 +92,20 @@ def test_separate_periods():
     assert var.separate_periods(results, 0.95, 71) == 1
 
 
+def test_periods_with_dates():
+    # The same four windows as above, now as results on business days from 4 January 2021.
+    results = daily_results(np.zeros(80))
+    results.iloc[[0, 20, 41, 70]] = -3, -1, -4, -2
+    table = var.period_table(results, (0.95, 0.975), 21)
+    assert table["level_pct"].tolist() == [95, 95, 95, 97.5, 97.5]
+    assert table["first_end"].tolist() == [
+        "2021-01-04", "2021-03-02", "2021-04-12", "2021-01-04", "2021-03-02",
+    ]
+    assert table["last_end"].tolist()[0] == "2021-02-01"
+    assert table["windows"].tolist() == [2, 1, 1, 1, 1]
+    assert table["largest_loss"].tolist() == [3, 4, 2, 3, 4]
+
+
 # --- From the history to results ------------------------------------------------------------
 
 
@@ -301,6 +315,12 @@ def test_report():
     assert len(yields) < len(everything)
     assert tables["var_results.csv"]["date"].iloc[-1] == "2026-01-05"
     assert tables["backtest.csv"]["date"].iloc[-1] == "2026-01-05"
+
+    # The periods hold all of the worst windows, and VaR counts the same periods.
+    periods = tables["var_periods.csv"].groupby("level_pct")
+    main = tables["var.csv"][tables["var.csv"]["version"] == "main"].set_index("level_pct")
+    assert periods["windows"].sum().to_dict() == main["worst"].to_dict()
+    assert periods.size().to_dict() == main["separate_periods"].to_dict()
 
     jumps = yields["date"].isin(JUMPS)
     inputs = portfolio, quotes, spot_curve

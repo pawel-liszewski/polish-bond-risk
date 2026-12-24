@@ -23,7 +23,8 @@ break-even before the result falls to zero.
 ``explain`` for the days between two fixings.
 
 Run ``python -m bondrisk.returns`` to write ``output/returns.csv`` (the portfolio),
-``output/returns_bonds.csv`` (single positions) and ``output/break_even.csv``.
+``output/returns_bonds.csv`` (single positions), ``output/break_even.csv`` and
+``output/returns_grid.csv`` (parallel shifts in small steps, for the slider on the dashboard).
 """
 
 import numpy as np
@@ -33,7 +34,7 @@ from scipy.optimize import brentq
 from bondrisk import curve, data, pricing, risk, scenarios
 
 UNCHANGED = {"curve unchanged": ([1, 10], [0.0, 0.0])}
-BREAK_EVEN_LIMIT = 10.0  # the break-even is searched between 0 and 1000 percentage points
+BREAK_EVEN_LIMIT = 10.0  # a rise with a zero result is searched between 0 and 1000 pp
 SHORT_MATURITY = 2.0  # years; below this the break-even is very large and says little
 
 AMOUNTS = ["value", "coupon", "pull_to_par", "roll_down", "yield_change", "result"]
@@ -219,22 +220,57 @@ def break_even_table(portfolio, quotes):
     return table
 
 
-def main():
-    """Split the one-year result, find the break-evens, print the tables and save them."""
-    portfolio, quotes = data.load_portfolio(), data.load_quotes()
-    yields_pl = data.load_yields(data.DATA_DIR / "yields_pl.csv", data.PL_TENORS)
-    march_2026 = scenarios.historical_shift(yields_pl, *scenarios.MARCH_2026)
+def zero_result_shift(portfolio, quotes, spot_curve):
+    """Parallel shift of the whole curve that brings the one-year result to zero, in pp.
 
+    sum of q_i * (C_i + P_i(s + ds) - P_0,i) = 0,  solved for ds
+
+    q_i: quantity, C_i: coupon received in the year, P_i: dirty price after a year from the spot
+    rates s moved by ds, P_0,i: dirty price today. This is not the break-even: there every bond
+    starts from its own yield today, and here it has already rolled down the curve.
+    """
+    data.check_portfolio_is_quoted(portfolio, quotes)
+    payments = dict(zip(quotes["series"], curve.quoted_bonds(quotes), strict=True))
+    positions = []
+    for bond in portfolio.itertuples():
+        times, amounts, dirty = payments[bond.series]
+        positions.append((bond.quantity, dirty, *after_one_year(times, amounts)))
+
+    def result(ds):
+        shift, total = ([1, 10], [ds, ds]), 0.0
+        for quantity, dirty, times_left, amounts_left, coupon in positions:
+            moved = scenarios.shifted_price(times_left, amounts_left, spot_curve, shift)
+            total += quantity * (coupon + moved - dirty)
+        return total
+
+    return 100 * brentq(result, 0, BREAK_EVEN_LIMIT, xtol=1e-12)
+
+
+def grid_table(portfolio, quotes, spot_curve):
+    """One-year result of the portfolio for all shifts of ``scenarios.GRID``, one row per shift."""
+    positions = return_table(portfolio, quotes, spot_curve, scenarios.GRID)
+    return portfolio_totals(positions).rename(columns={"scenario": "shift_pp"})
+
+
+def report(portfolio, quotes, yields_pl):
+    """All tables of this module, keyed by the name of the output file."""
+    march_2026 = scenarios.historical_shift(yields_pl, *scenarios.MARCH_2026)
     spot_curve = curve.bootstrap(curve.quoted_bonds(quotes))
     shifts = UNCHANGED | scenarios.SCENARIOS | {"March 2026": march_2026}
     positions = return_table(portfolio, quotes, spot_curve, shifts)
-    tables = {
+    return {
         "returns_bonds.csv": positions,
         "returns.csv": portfolio_totals(positions),
         "break_even.csv": break_even_table(portfolio, quotes),
+        "returns_grid.csv": grid_table(portfolio, quotes, spot_curve),
     }
+
+
+def main():
+    """Split the one-year result, find the break-evens, print the tables and save them."""
+    yields_pl = data.load_yields(data.DATA_DIR / "yields_pl.csv", data.PL_TENORS)
     pricing.OUTPUT_DIR.mkdir(exist_ok=True)
-    for name, table in tables.items():
+    for name, table in report(data.load_portfolio(), data.load_quotes(), yields_pl).items():
         table.round(6).to_csv(pricing.OUTPUT_DIR / name, index=False, lineterminator="\n")
         print(table.round(2).to_string(index=False, na_rep="-"), end="\n\n")
 

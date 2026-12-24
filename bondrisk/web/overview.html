@@ -1,0 +1,95 @@
+<section class="field">
+<div class="pad top"><div class="wrap two">
+<div>
+<h1 class="h1 hm">If Polish yields <span class="box" data-show="move">$move</span>, this portfolio <span data-show="outcome">$outcome</span>.</h1>
+<div class="slider"><label for="shift">Move the slider to change yields, in percentage points (pp)</label>
+<input class="shift s1" id="shift" type="range" min="-8" max="8" step="1" value="$start" autocomplete="off" aria-valuetext="$shift">
+<div class="ticks" aria-hidden="true"><span style="left: 0%">−2</span><span style="left: 25%">−1</span><span style="left: 50%">0</span><span style="left: 75%">+1</span><span style="left: 100%">+2</span></div></div>
+</div>
+<div class="bars">
+<h2 data-show="title">$title</h2>
+$bond_bars
+<p>In PLN and in % of each bond’s value. I hold $quantity of each, PLN $value in total, and reprice every bond in full at each step.</p>
+</div>
+</div></div>
+<div class="hill"><div>
+$hill
+<p>The hill is what the Polish state pays for loans of $first_year to $last_year years (the <button type="button" class="tb" data-term="curve">yield curve</button>). The dashed line is today.</p>
+</div></div>
+</section>
+
+<section class="ground pad">
+<div class="wrap rule"></div><div class="wrap kpis">
+<div><div class="kn"><button type="button" class="tb" data-term="dmod">Modified duration</button></div><div class="kv">$duration</div><div class="kt">If yields rise by 1 pp, the portfolio loses about $duration_short% of its value.</div></div>
+<div><div class="kn"><button type="button" class="tb" data-term="var">Monthly VaR 95%</button></div><div class="kv">PLN $var_95</div><div class="kt">In 95 out of 100 simulated months the loss was smaller than this.</div></div>
+<div><div class="kn"><button type="button" class="tb" data-term="be">Break-even</button></div><div class="kv">$break_even_signed pp</div><div class="kt">If each bond’s yield ends the year up by more than this, I lose money.</div></div>
+<div><div class="kn"><button type="button" class="tb" data-term="ret">One-year return</button></div><div class="kv">$return_pct%</div><div class="kt">Coupons, pull to par and roll-down, if the curve doesn’t move.</div></div>
+</div>
+</section>
+
+<div>
+<div class="strip pad"><div class="wrap sg">
+<div><div class="sh"><label for="shift2">Change in yields</label><strong><span data-show="shift">$shift</span><span class="pb tone" data-show="total">$total</span></strong></div>
+<input class="shift s3" id="shift2" type="range" min="-8" max="8" step="1" value="$start" autocomplete="off" aria-valuetext="$shift"></div>
+<div class="eq"><div><button type="button" class="tb" data-term="dmod">Duration</button> alone<strong data-show="by_duration">$by_duration</strong></div><strong>+</strong><div><button type="button" class="tb" data-term="conv">Convexity</button> and the rest<strong data-show="rest">$rest</strong></div><strong>=</strong><div>Repriced in full, PLN<strong class="tone" data-show="total">$total</strong></div></div>
+</div></div>
+
+<main class="pad"><div class="wrap grid">
+<div class="col">
+<div class="o1">
+<h2 class="h2">The longest bond carries $longest_share% of the risk</h2>
+<p class="lead">$longest repays last, in $longest_year. The longer I wait for the money, the higher the bond’s <button type="button" class="tb" data-term="dmod">duration</button> and the harder its price falls when yields rise. I hold $quantity of each bond, so one in $bond_count ends up with $longest_share% of the risk.</p>
+<div class="scroll"><table class="t" style="min-width: 660px">
+<thead><tr>
+<th scope="col" style="width: 9.6%">Bond</th>
+<th scope="col" class="pays" style="width: 19.6%">Payments</th>
+<th scope="col" class="hp" style="width: 6%">Years left</th>
+<th scope="col" class="hp" style="width: 9.4%" data-term="dmac"><button type="button" class="tb" data-term="dmac">Macaulay duration</button></th>
+<th scope="col" style="width: 9.4%" data-term="dmod"><button type="button" class="tb" data-term="dmod">Modified duration</button></th>
+<th scope="col" class="hp" style="width: 9.8%" data-term="conv"><button type="button" class="tb" data-term="conv">Convexity</button></th>
+<th scope="col" class="hp" style="width: 7%" data-term="dv01"><button type="button" class="tb" data-term="dv01">DV01</button></th>
+<th scope="col" style="width: 13.4%" data-term="share"><button type="button" class="tb" data-term="share">Share of the risk</button></th>
+<th scope="col" class="hp" style="width: 15.8%">Result, PLN</th>
+</tr></thead>
+<tbody>
+$bond_rows
+</tbody>
+<tfoot><tr>
+<th scope="row">Portfolio</th>
+<td class="pays"><div class="hp axis"><span>now</span><span>5 years</span><span>10</span></div></td>
+<td class="hp"></td><td class="hp"></td>
+<td>$duration</td><td class="hp">$convexity</td><td class="hp">$dv01</td><td>100%</td><td class="hp" data-show="total">$total</td>
+</tr></tfoot></table></div>
+<p class="cap under">Each circle is one payment, sized by what it’s worth today. The triangle marks where they balance, which is the <button type="button" class="tb" data-term="dmac">Macaulay duration</button>. Click any underlined term to see what it means.</p>
+</div>
+
+<div class="o3">
+<div class="panel pair">
+<div><h2 class="h2">A repeat of March 2026 would cost PLN $march_loss</h2>
+<p class="lead">That’s $march_loss_pct% of the portfolio in one month. The Polish 10-year yield rose by $polish_rise <button type="button" class="tb" data-term="bp">basis points</button> and the German one by $bund_rise.</p>
+$march_split
+<div class="cap split"><div style="flex: $bund_rise 1 0">Germany too</div><div style="flex: $spread_rise 1 0">Poland only: a wider <button type="button" class="tb" data-term="spread">spread to Bunds</button></div></div>
+<p class="more"><button type="button" class="go" data-tab="scenarios">See all scenarios</button></p></div>
+<div><h2 class="h2">I can’t say these bonds protect you when stocks fall</h2>
+<p class="lead">In the $worst_weeks worst weeks for Polish stocks since $history_year they gained $weeks_gained and lost $weeks_lost. Here’s the <button type="button" class="tb" data-term="rho">correlation</button> with WIG20 by year.</p>
+$correlation_bars
+<p class="cap under">Inside the grey band it could be chance.</p>
+<p class="more"><button type="button" class="go" data-tab="stocks">See bonds vs stocks</button></p></div>
+</div>
+<p class="next"><button type="button" class="btn" data-tab="portfolio">Next: portfolio</button></p>
+</div>
+</div>
+$panel
+</div></main>
+</div>
+
+<section class="ground pad"><div class="wrap checks">
+<h2 class="h2">How I checked the model</h2>
+<div class="kpis">
+<div><div class="kn"><button type="button" class="tb" data-term="bp">My yields vs the official fixing</button></div><div class="kv">$fixing_bp bp</div><div class="kt">The biggest difference for bonds with over a year left.</div></div>
+<div><div class="kn"><button type="button" class="tb" data-term="boot">My curve vs an independent one</button></div><div class="kv">$reference_bp bp</div><div class="kt">The average difference from $compared_from to $compared_to years.</div></div>
+<div><div class="kn"><button type="button" class="tb" data-term="bt">Backtest of the daily VaR</button></div><div class="kv">$exceeded vs $expected</div><div class="kt">Days with a loss bigger than the VaR, and how many I expected.</div></div>
+<div><div class="kn"><button type="button" class="tb" data-term="pl">One real month</button></div><div class="kv">PLN $unexplained</div><div class="kt">That’s how much of a PLN $actual result my model couldn’t explain.</div></div>
+</div>
+<p><button type="button" class="go" data-tab="checks">See all checks and what’s still weak</button></p>
+</div></section>

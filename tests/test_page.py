@@ -1,0 +1,173 @@
+"""The finished file: no licensed data in it, nothing from outside, and no loose ends.
+
+A test with ``built`` runs for both pages made from invented data and for the real one, if it is
+available.
+"""
+
+import re
+from itertools import chain
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from bondrisk import dashboard, data, pricing
+
+
+def without_fonts(html):
+    return re.sub(r"base64,[\w+/=]+", "", html)
+
+
+# --- Licensed data -------------------------------------------------------------------------------
+
+
+def licensed(built):
+    """Market data that must not be anywhere in the file, as arrays of numbers.
+
+    Yields published with the fixing are not here: with two decimal places they are too short to be
+    recognised. ``test_page_does_not_read_licensed_columns`` takes care of them.
+    """
+    quotes = pd.concat([built.inputs["quotes"], built.inputs["new_quotes"]])
+    others = quotes[~quotes["series"].isin(built.portfolio["series"])]
+    percent, priced = others[["bid", "ask", "clean_price"]].to_numpy(), pricing.price_table(others)
+    curve, yearly, equity = (
+        pd.read_csv(built.folder / name) for name in ("curve.csv", "curve_yearly.csv", "equity.csv")
+    )
+    groups = {
+        "prices of other bonds in percent": percent,
+        "prices of other bonds in PLN": np.append(10 * percent, priced["dirty_price"]),
+        "yields of other bonds": priced["ytm_pct"],
+        "daily rates of Yield Cartography": built.inputs["yields_pl"][data.PL_TENORS],
+        "closes of WIG20": built.inputs["wig20"]["close"],
+        "weekly changes of WIG20": equity["wig20_pct"],
+        "exact points of the curve": curve["spot_pct"],
+        "exact yearly rates and the reference curve": yearly.drop(columns="years"),
+    }
+    return {name: np.ravel(values)[~np.isnan(np.ravel(values))] for name, values in groups.items()}
+
+
+def found(html, values):
+    """Numbers from the whole file, also from drawings and scripts, that agree with licensed ones.
+
+    A number agrees if a licensed one rounds to it. Only numbers with at least four digits count,
+    because shorter ones would often agree by chance. Numbers with one decimal place are positions
+    on drawings, unless they are as large as a price in PLN.
+    """
+    agree = set()
+    for number in set(re.findall(r"\d+(?:,\d{3})*\.\d+", without_fonts(html))):
+        whole, decimals = number.replace(",", "").split(".")
+        value, step = float(f"{whole}.{decimals}"), 10.0 ** -len(decimals)
+        if len((whole + decimals).lstrip("0")) >= 4 and (len(decimals) > 1 or value > 800):
+            if (np.abs(np.abs(values) - value) <= step / 2 + 1e-9).any():
+                agree.add(number)
+    return agree
+
+
+def test_no_licensed_data_in_the_file(built):
+    agree = {name: found(built.html, values) for name, values in licensed(built).items()}
+    assert agree == dict.fromkeys(agree, set())
+    others = set(built.inputs["quotes"]["series"]) - set(built.portfolio["series"])
+    assert [series for series in others if series in without_fonts(built.html)] == []
+    assert re.findall(r"\d{4}-\d{2}-\d{2}", without_fonts(built.html)) == []  # no daily data at all
+
+
+@pytest.mark.parametrize("hiding_place", [
+    "<p>It costs {} today.</p>",
+    '<path d="M12 {} L40 60"></path>',
+    '<script>{{"values":[{}]}}</script>',
+])
+def test_licensed_data_would_be_found(first, hiding_place):
+    for name, values in licensed(first).items():
+        value = max(values, key=lambda value: len(str(value)))  # the one with the most digits
+        page = first.html.replace("</body>", f"{hiding_place.format(value)}</body>")
+        assert found(page, values), name
+
+
+def test_rounded_licensed_data_would_be_found_too():
+    page = "987.50, 1,987.46 and 4.123, but not 98.7 or 4.12"
+    assert found(page, np.array([987.5, -1987.4567, 4.1234])) == {"987.50", "1,987.46", "4.123"}
+
+
+def test_page_does_not_read_licensed_columns(first):
+    read = dashboard.PAGE_TABLES
+    assert {name: list(table.columns) for name, table in first.tables.items()} == {
+        name: columns for name, (_, columns) in read.items()
+    }
+    assert {"curve", "equity"}.isdisjoint(read)
+    columns = set(chain.from_iterable([*rows, *others] for rows, others in read.values()))
+    assert columns.isdisjoint({
+        "fixing_yield_pct", "reference_pct", "difference_bp", "wig20_pct", "mean_wig20_pct",
+        "spread_before_bp", "spread_after_bp",
+    })
+
+
+def test_curve_has_only_whole_years_and_two_decimal_places(built):
+    rates = built.tables["curve_yearly"]
+    assert rates.index.tolist() == list(range(1, len(rates) + 1))
+    assert rates.equals(rates.round(2))
+
+
+# --- One complete file ---------------------------------------------------------------------------
+
+TABS = [
+    "Overview", "Portfolio", "Yield curve", "Scenarios", "One-year return", "Risk",
+    "Bonds vs stocks", "Checks",
+]
+TERMS = [
+    "Coupon", "Dirty price", "Yield to maturity", "Macaulay duration", "Modified duration",
+    "Convexity", "DV01", "Share of the risk", "Yield curve", "Bootstrapping", "Forward rate",
+    "Basis point", "Spread to Bunds", "Pull to par", "Roll-down", "One-year return", "Break-even",
+    "Value at Risk", "Expected shortfall", "Backtest", "Correlation", "P&L explain",
+]
+
+
+def test_file_needs_nothing_from_outside(built):
+    page = built.page
+    assert page.with_attribute("href") == ["https://github.com/Pawlacz1337/polish-bond-risk"]
+    assert without_fonts(built.html).count("http") == 1
+    assert page.with_attribute("src") == []
+    tags = {tag for tag, *_ in page.elements}
+    assert tags.isdisjoint({"link", "img", "iframe", "object", "embed"})
+    assert "@import" not in page.style
+    assert page.style.count("url(") == page.style.count("url(data:font/woff2;base64,") == 3
+    assert re.findall(r"fetch|XMLHttp|import\b|WebSocket|sendBeacon", page.script) == []
+
+
+def test_tabs_and_terms(built):
+    page = built.page
+    assert "".join(text for names, text in page.texts if "tab" in names) == "".join(TABS)
+    assert sum(name.startswith("tab-") for name in page.with_attribute("id")) == len(TABS)
+    titles = [text for names, text in page.texts if "term" in names and "h2" in names]
+    assert [title.split(" (")[0] for title in titles] == TERMS
+    assert "".join(text for names, text in page.texts if "idx" in names) == "".join(TERMS)
+
+
+def test_every_reference_has_its_target(built):
+    page, ids = built.page, set(built.page.with_attribute("id"))
+    assert len(ids) == len(page.with_attribute("id"))
+    assert {f"tab-{name}" for name in page.with_attribute("data-tab")} <= ids
+    assert {f"term-{name}" for name in page.with_attribute("data-start")} <= ids
+    terms = {name for name in ids if name.startswith("term-")}
+    assert {f"term-{name}" for name in page.with_attribute("data-term")} == terms
+    assert set(page.with_attribute("for")) <= ids
+    for step in page.steps.values():
+        assert step["texts"].keys() == set(page.with_attribute("data-show"))
+        assert step["widths"].keys() == set(page.with_attribute("data-bar"))
+
+
+def test_every_chart_has_a_description(built):
+    page = built.page
+    with_text = set(chain.from_iterable(names for names, _ in page.texts))
+    captions = []
+    for tag, attributes, around in page.elements:
+        if attributes.get("role") == "img":
+            caption = attributes.get("aria-labelledby")
+            assert attributes.get("aria-label") or caption in with_text
+            if caption:
+                assert caption.replace("cap-", "term-") in around  # its own caption
+                captions.append(caption)
+        elif tag == "svg":
+            assert attributes["aria-hidden"] == "true"
+    assert len(captions) == len(TERMS)
+    spoken = [text for names, text in page.texts if "sr" in names]
+    assert [text.split(":")[0] for text in spoken] == ["The curve today", "Correlation by year"]

@@ -121,19 +121,23 @@ def yearly_table(curve, reference=None):
     return table
 
 
-def main():
-    """Build the curve from all quoted bonds, print it and save it to the output folder."""
-    quotes = data.load_quotes()
+def report(quotes, reference=None):
+    """Both tables of this module, keyed by the name of the output file."""
     curve = bootstrap(quoted_bonds(quotes))
-    reference = None
-    if (data.DATA_DIR / "yields.json").exists():
-        reference = data.load_reference_curve(quotes["quote_date"].iloc[0])
-    tables = {
+    return {
         "curve.csv": node_table(quotes, curve),
         "curve_yearly.csv": yearly_table(curve, reference),
     }
+
+
+def main():
+    """Build the curve from all quoted bonds, print it and save it to the output folder."""
+    quotes = data.load_quotes()
+    reference = None
+    if (data.DATA_DIR / "yields.json").exists():
+        reference = data.load_reference_curve(quotes["quote_date"].iloc[0])
     pricing.OUTPUT_DIR.mkdir(exist_ok=True)
-    for name, table in tables.items():
+    for name, table in report(quotes, reference).items():
         table.round(6).to_csv(pricing.OUTPUT_DIR / name, index=False, lineterminator="\n")
         print(table.round(4).to_string(index=False, na_rep="-"), end="\n\n")
 

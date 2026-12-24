@@ -7,7 +7,7 @@ import pytest
 import test_reference as ref
 from bondrisk import curve, data, risk, scenarios
 from test_data import FIXTURES, local_file
-from test_pricing import whole_years
+from test_pricing import reference_inputs, whole_years
 
 RISING = [1.0, 30.0], [0.03, 0.06]  # an invented curve that rises with maturity
 STEEPENING = scenarios.SCENARIOS["bear steepening"]
@@ -229,6 +229,72 @@ def test_unquoted_bond_is_rejected():
         scenarios.scenario_table(
             portfolio, quotes[quotes["series"] != "WS0429"], spot_curve, scenarios.SCENARIOS
         )
+
+
+# --- Shifts in small steps ----------------------------------------------------------------
+
+
+def test_grid_of_the_reference_bond():
+    # 100 bonds on a flat curve at 6%: spot rates and the yield move by the same amount.
+    table = scenarios.grid_table(*reference_inputs(), flat(0.06))
+    assert table["shift_pp"].unique().tolist() == [quarter / 4 for quarter in range(-12, 13)]
+    bond = table[table["series"] == "PS0128"].set_index("shift_pp")
+    tolerance = 100 * ref.PRICE_TOL
+    assert bond.loc[1, "value"] + bond.loc[1, "change"] == pytest.approx(
+        100 * ref.PRICE_AT_7, abs=tolerance
+    )
+    assert bond.loc[-1, "value"] + bond.loc[-1, "change"] == pytest.approx(
+        100 * ref.PRICE_AT_5, abs=tolerance
+    )
+    assert bond.loc[0, ["change", "from_duration", "from_convexity"]].tolist() == [0, 0, 0]
+
+    value = 100 * ref.PRICE_AT_6
+    for shift in (1, 0.25, -2.75):
+        by_duration = -value * ref.MODIFIED * shift / 100
+        by_convexity = value * ref.CONVEXITY / 2 * (shift / 100) ** 2
+        assert bond.loc[shift, "from_duration"] == pytest.approx(by_duration, rel=1e-4)
+        assert bond.loc[shift, "from_convexity"] == pytest.approx(by_convexity, rel=1e-4)
+        # A move in the other direction changes the sign of the first part only.
+        assert bond.loc[-shift, "from_duration"] == pytest.approx(-by_duration, rel=1e-4)
+        assert bond.loc[-shift, "from_convexity"] == pytest.approx(by_convexity, rel=1e-4)
+
+
+def test_grid_adds_up_to_the_portfolio_in_every_step():
+    portfolio, quotes, spot_curve = sample_inputs()
+    table = scenarios.grid_table(portfolio, quotes, spot_curve)
+    # The whole portfolio as one large bond with all payments of the six bonds.
+    held = dict(zip(portfolio["series"], portfolio["quantity"]))
+    payments = zip(quotes["series"], curve.quoted_bonds(quotes))
+    flows = [(t, held[name] * cash) for name, (times, amounts, _) in payments if name in held
+             for t, cash in zip(times, amounts)]
+
+    def value(shift):
+        return sum(cash / (1 + np.interp(t, *spot_curve) + shift) ** t for t, cash in flows)
+
+    steps = table.groupby("shift_pp")
+    assert len(steps) == 25
+    for shift, step in steps:
+        whole = step[step["series"] == "PORTFOLIO"].iloc[0]
+        bonds = step[step["series"] != "PORTFOLIO"]
+        assert bonds["series"].tolist() == portfolio["series"].tolist()
+        for column in ("value", "change", "from_duration", "from_convexity"):
+            assert bonds[column].sum() == pytest.approx(whole[column], abs=1e-6)
+        assert whole["value"] == pytest.approx(value(0), abs=1e-4)
+        assert whole["change"] == pytest.approx(value(shift / 100) - value(0), abs=1e-4)
+        assert whole["change_pct"] == pytest.approx(100 * whole["change"] / whole["value"])
+
+
+def test_grid_agrees_with_the_scenarios():
+    portfolio, quotes, spot_curve = sample_inputs()
+    grid = scenarios.grid_table(portfolio, quotes, spot_curve).set_index(["shift_pp", "series"])
+    table = scenarios.scenario_table(portfolio, quotes, spot_curve, scenarios.SCENARIOS)
+    totals = scenarios.portfolio_totals(table).assign(series="PORTFOLIO")
+    for row in pd.concat([table, totals]).itertuples():
+        if row.scenario.startswith("parallel"):
+            step = grid.loc[(float(row.scenario.split()[1]), row.series)]
+            assert step["change"] == pytest.approx(row.change)
+            assert step["change_pct"] == pytest.approx(row.change_pct)
+            assert step["from_duration"] + step["from_convexity"] == pytest.approx(row.estimate)
 
 
 # --- Spread to German Bunds -------------------------------------------------------------

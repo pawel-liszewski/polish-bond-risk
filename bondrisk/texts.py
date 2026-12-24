@@ -1,0 +1,320 @@
+"""Texts of the dashboard: where every number in a sentence comes from, and if the sentence is true.
+
+The templates in ``web/`` have no results in them, only sentences with gaps such as ``$duration``.
+``CELLS`` says which cell of which table fills a gap, and ``other_texts`` fills gaps that need a
+name, a date, a word or one step of arithmetic. The words around a number can also become false when
+the data change. ``check_sentences`` tests them and stops the work if one is no longer true.
+
+``tables`` always means the tables from ``dashboard.read``.
+"""
+
+import math
+from itertools import pairwise
+
+from bondrisk import charts, equity, pricing, scenarios, var
+from bondrisk.words import bond_of, day, in_words, listed, ordinal, period, show, times
+
+# The slider on Overview. One position is 0.25 pp, as in ``scenarios.GRID``.
+REACH = 2  # pp up and down
+START = 1  # pp, the first position
+
+WHOLE = "PORTFOLIO"
+
+# Bonds from the examples on the page. Which ones they are depends on the data.
+LONGEST, SHORTEST, ABOVE_PAR = "the longest bond", "the shortest bond", "the most expensive bond"
+
+# Names of rows that are used more than once
+MONTHLY = ("main", 95)
+DAILY = (f"daily, last {var.WINDOW} days", 95)
+TESTED = ("main", "all days")
+UP = (1, WHOLE)
+MARCH = f"{scenarios.SPREAD_BOND} yield to maturity"
+ROLLING = f"last {equity.WINDOW} weeks"
+WORST_WEEKS = f"{equity.WORST} worst weeks of WIG20"
+BY_CHANCE = "indistinguishable from zero"
+
+# Where the numbers on the page come from. Gap: table, row, column and format. A number has a sign
+# only if its format has a plus, because in most sentences the words already say "loss" or "rise".
+CELLS = {
+    "value": ("risk", WHOLE, "value", ",.0f"),
+    "duration": ("risk", WHOLE, "modified_duration", ".2f"),
+    "duration_short": ("risk", WHOLE, "modified_duration", ".1f"),
+    "convexity": ("risk", WHOLE, "convexity", ".1f"),
+    "dv01": ("risk", WHOLE, "position_dv01", ",.1f"),
+    "longest_macaulay": ("risk", LONGEST, "macaulay_duration", ".2f"),
+    "longest_modified": ("risk", LONGEST, "modified_duration", ".2f"),
+    "longest_fall": ("risk", LONGEST, "modified_duration", ".1f"),
+    "shortest_fall": ("risk", SHORTEST, "modified_duration", ".1f"),
+    "longest_dv01": ("risk", LONGEST, "position_dv01", ",.1f"),
+    "longest_share": ("risk", LONGEST, "dv01_share_pct", ".0f"),
+    "longest_value_share": ("risk", LONGEST, "value_share_pct", ".0f"),
+    "longest_years": ("pricing", LONGEST, "years_to_maturity", ".1f"),
+    "longest_clean": ("pricing", LONGEST, "clean_price", ",.2f"),
+    "longest_accrued": ("pricing", LONGEST, "accrued_interest", ",.2f"),
+    "longest_dirty": ("pricing", LONGEST, "dirty_price", ",.2f"),
+    "longest_yield": ("pricing", LONGEST, "ytm_pct", ".2f"),
+    "above_par_clean": ("pricing", ABOVE_PAR, "clean_price", ",.2f"),
+    "average_yield": ("break_even", WHOLE, "ytm_pct", ".2f"),
+    "duration_after": ("break_even", WHOLE, "modified_duration_after", ".2f"),
+    "break_even_formula": ("break_even", WHOLE, "break_even_pp", ".1f"),
+    "break_even": ("break_even", WHOLE, "full_break_even_pp", ".2f"),
+    "break_even_signed": ("break_even", WHOLE, "full_break_even_pp", "+.2f"),
+    "longest_break_even": ("break_even", LONGEST, "full_break_even_pp", ".1f"),
+    "return_pct": ("returns", "curve unchanged", "result_pct", ".2f"),
+    "roll_down": ("returns", "curve unchanged", "roll_down", ",.0f"),
+    "rate_1": ("curve_yearly", 1, "spot_pct", ".2f"),
+    "rate_2": ("curve_yearly", 2, "spot_pct", ".2f"),
+    "forward_2": ("curve_yearly", 2, "forward_pct", ".2f"),
+    "up_duration": ("scenarios_grid", UP, "from_duration", ",.0f"),
+    "up_convexity": ("scenarios_grid", UP, "from_convexity", ",.0f"),
+    "up_total": ("scenarios_grid", UP, "change", ",.0f"),
+    "march_loss": ("scenarios", "March 2026", "change", ",.0f"),
+    "march_loss_pct": ("scenarios", "March 2026", "change_pct", ".1f"),
+    "polish_rise": ("spread", MARCH, "polish_change_bp", ".0f"),
+    "bund_rise": ("spread", MARCH, "bund_change_bp", ".0f"),
+    "spread_rise": ("spread", MARCH, "spread_change_bp", ".0f"),
+    "var_95": ("var", MONTHLY, "var", ",.0f"),
+    "var_95_pct": ("var", MONTHLY, "var_pct", ".1f"),
+    "es_95": ("var", MONTHLY, "es", ",.0f"),
+    "months": ("var", MONTHLY, "windows", ",.0f"),
+    "worst_months": ("var", MONTHLY, "worst", ",.0f"),
+    "window": ("var", DAILY, "windows", ",.0f"),
+    "worst_days": ("var", DAILY, "worst", ",.0f"),
+    "tested_days": ("backtest_years", TESTED, "days", ",.0f"),
+    "exceeded": ("backtest_years", TESTED, "exceedances", ",.0f"),
+    "expected": ("backtest_years", TESTED, "expected", ",.0f"),
+    "rolling_weeks": ("equity_correlation", ROLLING, "weeks", ",.0f"),
+    "band": ("equity_correlation", ROLLING, "band", ".2f"),
+    "actual": ("explain", "actual result", "amount", ",.0f"),
+    "unexplained": ("explain", "unexplained", "amount", ",.0f"),
+    "curve_bonds": ("summary", "bonds on the curve", "number", ".0f"),
+    "fixing_bp": ("summary", "largest difference from the fixing", "number", ".1f"),
+    "reference_bp": ("summary", "average difference from the reference curve", "number", ".1f"),
+    "compared_from": ("summary", "first year compared with the reference curve", "number", ".0f"),
+    "compared_to": ("summary", "last year compared with the reference curve", "number", ".0f"),
+}
+
+
+# --- Small helpers -------------------------------------------------------------------------------
+
+
+def by_maturity(portfolio):
+    """Names of the bonds from the shortest to the longest."""
+    return portfolio.sort_values("maturity")["series"].tolist()
+
+
+def named_bonds(tables, portfolio):
+    """Names of the bonds from the examples, keyed by the words used in ``CELLS``."""
+    bonds = by_maturity(portfolio)
+    most_expensive = tables["pricing"]["clean_price"].idxmax()
+    return {LONGEST: bonds[-1], SHORTEST: bonds[0], ABOVE_PAR: most_expensive}
+
+
+def exceedances(tables):
+    """Days with a loss larger than the daily VaR in every year of the backtest."""
+    return single_years(tables["backtest_years"].loc["main"])["exceedances"]
+
+
+def single_years(table):
+    """Rows of a table that are named by one year, without totals and single months."""
+    return table[table.index.str.fullmatch(r"\d{4}")]
+
+
+def return_sources(tables):
+    """Coupons, pull to par and roll-down for an unchanged curve, in percent of the value."""
+    unchanged = tables["returns"].loc["curve unchanged"]
+    return 100 * unchanged[["coupon", "pull_to_par", "roll_down"]] / unchanged["value"]
+
+
+def growing(values):
+    """Whether each value is larger than the one before it."""
+    return all(earlier < later for earlier, later in pairwise(values))
+
+
+# --- Are the sentences true? ---------------------------------------------------------------------
+
+
+def claims(tables, portfolio):
+    """What the words of the page say about the data, and whether it is true.
+
+    "Lending for longer pays more" is written by hand, so no number on the page would show that it
+    is false for another portfolio or another day.
+    """
+    bonds, longest = by_maturity(portfolio), named_bonds(tables, portfolio)[LONGEST]
+    held, priced = tables["risk"].loc[bonds], tables["pricing"].loc[bonds]
+    break_even = tables["break_even"].loc[bonds, "full_break_even_pp"]
+    payments = tables["payments"]
+    earlier = payments[payments["series"] == longest]["years"].iloc[:-1].max()
+
+    grid = tables["scenarios_grid"]
+    whole = grid.xs(WHOLE, level="series").drop(index=0)
+    rest = whole["change"] - whole["from_duration"]
+    moves = [grid.loc[shift].loc[bonds].abs() for shift in whole.index]
+
+    years = single_years(tables["equity_correlation"])
+    standing_out = years["relation"].ne(BY_CHANCE).sum()
+    facts = tables["summary"]
+
+    return {
+        "I hold the same number of each bond": portfolio["quantity"].nunique() == 1,
+        "all payments come in the next ten years": priced["years_to_maturity"].max() <= 10,
+        "the longer the bond, the larger the loss or the gain":
+            all(growing(move["change"]) and growing(move["change_pct"]) for move in moves),
+        "the longer I wait for the money, the higher the duration":
+            growing(held["modified_duration"]),
+        "duration makes losses look bigger and gains smaller": rest.min() > 0,
+        "convexity explains a part of the difference":
+            0 < whole.at[UP[0], "from_convexity"] < rest[UP[0]],
+        "the longest bond carries more of the risk than of the value":
+            held.at[longest, "dv01_share_pct"] > held.at[longest, "value_share_pct"],
+        "the longest bond costs less than its face value, another one more":
+            priced.at[longest, "clean_price"] < pricing.FACE < priced["clean_price"].max(),
+        "the longest bond has the smallest break-even": break_even.idxmin() == longest,
+        "lending for longer pays more": growing(tables["curve_yearly"]["spot_pct"]),
+        "only the last payment of the longest bond has no rate yet":
+            earlier < facts.at["point before the longest bond", "number"],
+        "a repeat of March 2026 would cost money":
+            tables["scenarios"].at["March 2026", "change"] < 0,
+        "in March 2026 both yields rose and the spread widened":
+            tables["spread"].loc[MARCH].min() > 0,
+        "coupons, pull to par and roll-down are all gains": return_sources(tables).min() > 0,
+        "my history and the weeks with WIG20 start in the same year":
+            facts.at["first day of the history", "date"].startswith(years.index[0]),
+        "only some years stand out": 2 <= standing_out < len(years),
+        "the daily VaR failed at least once in every year": exceedances(tables).min() > 0,
+        "I can't say these bonds protect you when stocks fall":
+            tables["equity_summary"].at[WORST_WEEKS, "answer"] == "not settled by the data",
+        "in the real month the portfolio earned money":
+            tables["explain"].at["actual result", "amount"] > 0,
+        "no coupon was paid in the real month":
+            tables["explain_bonds"].at[WHOLE, "cash_coupon"] == 0,
+    }
+
+
+def check_sentences(tables, portfolio):
+    """Raise ValueError when a sentence is false for these data. A person has to change it."""
+    wrong = [sentence for sentence, holds in claims(tables, portfolio).items() if not holds]
+    if wrong:
+        raise ValueError(f"not true for these data, change the text of the page: {wrong}")
+
+
+# --- Texts for the gaps --------------------------------------------------------------------------
+
+
+def cell_texts(tables, portfolio):
+    """Texts for the gaps listed in ``CELLS``."""
+    names, texts = named_bonds(tables, portfolio), {}
+    for gap, (table, row, column, spec) in CELLS.items():
+        value = tables[table].at[names.get(row, row), column]
+        texts[gap] = show(value if "+" in spec else abs(value), spec)
+    return texts
+
+
+def other_texts(tables, portfolio):
+    """Texts for gaps that need a name, a date, a word or one step of arithmetic."""
+    names = named_bonds(tables, portfolio)
+    longest = names[LONGEST]
+    bond = portfolio.set_index("series").loc[longest]
+    priced = tables["pricing"].loc[longest]
+    count = in_words(len(portfolio))
+    payments = (tables["payments"]["series"] == longest).sum()
+
+    rates = tables["curve_yearly"]["spot_pct"]
+    first, before, last = rates.index[0], rates.index[-2], rates.index[-1]
+    parts, up = return_sources(tables), tables["scenarios_grid"].loc[UP]
+
+    exceeded = exceedances(tables)
+    worst = tables["equity_worst"]["portfolio_pct"]
+    years = single_years(tables["equity_correlation"])
+    missed = abs(tables["explain"].at["unexplained / actual result", "amount"])
+    dates = tables["summary"]["date"]
+    return {
+        # the portfolio and the dates
+        "face": show(pricing.FACE, ",.0f"),
+        "quantity": show(portfolio["quantity"].iloc[0], ","),
+        "bond_count": count,
+        "bond_count_capital": count.capitalize(),
+        "valuation_day": day(dates["valuation day"]),
+        "history_year": dates["first day of the history"][:4],
+        "explain_period": period(dates["valuation day"], dates["later fixing"]),
+        # bonds from the examples
+        "longest": longest,
+        "shortest": names[SHORTEST],
+        "above_par": names[ABOVE_PAR],
+        "longest_year": f"{bond['maturity']:%Y}",
+        "longest_month": f"{bond['maturity']:%B}",
+        "longest_rate": show(bond["coupon_pct"], ".2f"),
+        "longest_coupon": show(bond["coupon_pct"] / 100 * pricing.FACE, ",.2f"),
+        "longest_payments": in_words(payments),
+        "longest_growth": show(1 + priced["ytm_pct"] / 100, ".4f"),
+        "longest_climb": show(pricing.FACE - priced["clean_price"], ",.2f"),
+        # the curve
+        "first_year": show(first, ""),
+        "last_year": show(last, ""),
+        "last_year_word": in_words(last),
+        "last_year_bond": bond_of(last),
+        "year_before": show(before, ""),
+        "year_before_bond": bond_of(before),
+        "rate_last": show(rates[last], ".2f"),
+        "rate_before": show(rates[before], ".2f"),
+        # results and risk
+        "coupons_pct": show(parts["coupon"], ".1f"),
+        "pull_to_par_pct": show(parts["pull_to_par"], ".1f"),
+        "roll_down_pct": show(parts["roll_down"], ".1f"),
+        "up_rest": show(round(up["change"]) - round(up["from_duration"]), ","),
+        "polish_rise_pp": show(tables["spread"].at[MARCH, "polish_change_bp"] / 100, ".2f"),
+        "var_place": ordinal(tables["var"].at[MONTHLY, "worst"]),
+        "window_and_one": show(tables["var"].at[DAILY, "windows"] + 1, ","),
+        "most_exceeded": in_words(exceeded.max()),
+        "most_exceeded_year": exceeded.idxmax(),
+        "least_exceeded": in_words(exceeded.min()),
+        "least_exceeded_year": exceeded.idxmin(),
+        "unexplained_limit": show(math.floor(missed) + 1, ","),
+        # stocks
+        "worst_weeks": in_words(len(worst)),
+        "weeks_gained": times((worst > 0).sum()),
+        "weeks_lost": times((worst < 0).sum()),
+        "standing_out": listed(years.index[years["relation"] != BY_CHANCE]),
+    }
+
+
+def slider_steps(tables, portfolio):
+    """Everything that changes with the slider, keyed by its position: 4 is +1 pp, -8 is -2 pp.
+
+    texts: for the places marked with data-show, widths: of the bars in percent of the longest one,
+    lift: how far the hill moves, tone: colour of the page (loss, gain or none). In the strip the
+    second number is the difference of the two rounded ones, so the sum on the page is always right.
+    """
+    bonds, rates = by_maturity(portfolio), tables["curve_yearly"]["spot_pct"].to_dict()
+    grid = tables["scenarios_grid"].loc[-REACH:REACH]
+    longest_bar = grid.drop(index=WHOLE, level="series")["change"].abs().max()
+    steps = {}
+    for shift in grid.index.unique("shift_pp"):
+        rows = grid.loc[shift]
+        total, by_duration = round(rows.at[WHOLE, "change"]), round(rows.at[WHOLE, "from_duration"])
+        amount = f"PLN\u00a0{show(abs(total), ',')}"
+        points = f"{abs(shift):g} percentage point{'' if abs(shift) == 1 else 's'}"
+        if shift == 0:
+            tone, title = "none", "No change on any bond"
+            move, outcome = "don’t move", "keeps its value"
+        else:
+            tone = "loss" if total < 0 else "gain"
+            title = f"The longer the bond, the larger the {tone}"
+            move = f"{'rise' if shift > 0 else 'fall'} by {points}"
+            outcome = f"{'loses' if total < 0 else 'gains'} {amount}"
+        texts = {
+            "move": move, "outcome": outcome, "title": title, "shift": f"{show(shift, '+.2f')} pp",
+            "total": show(total, "+,"), "by_duration": show(by_duration, "+,"),
+            "rest": show(total - by_duration, ","),
+        }
+        for year in charts.marked_years(rates):
+            texts[f"hill_{year}"] = f"{show(rates[year] + shift, '.2f')}%"
+        widths = {}
+        for series in bonds:
+            change, share = rows.loc[series, ["change", "change_pct"]]
+            texts[f"{series}_change"] = show(change, "+,.0f")
+            texts[f"{series}_pct"] = f"{show(share, '+.1f')}%"
+            widths[series] = f"{charts.place(100 * abs(change) / longest_bar)}%"
+        lift = f"{charts.place(-shift * charts.hill_scale(rates, REACH))}px"
+        steps[round(4 * shift)] = {"texts": texts, "widths": widths, "lift": lift, "tone": tone}
+    return steps

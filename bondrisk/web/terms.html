@@ -1,0 +1,227 @@
+<aside class="exp" id="explain" aria-live="polite">
+<div class="cap head"><span>In plain words</span><span id="place"></span></div>
+
+<section class="term" id="term-coupon" hidden>
+<h2><span>Coupon</span></h2>
+<p class="plain">The interest a bond pays every year, as a percent of its PLN $face face value.</p>
+<div class="cap" id="cap-coupon">What one $longest still pays, in PLN</div>
+$draw_coupon
+<div class="formula">coupon = rate × $face</div>
+<p class="example">$longest pays $longest_rate%, so PLN $longest_coupon every $longest_month until $longest_year. Then it also returns the PLN $face.</p>
+</section>
+
+<section class="term" id="term-dirty" hidden>
+<h2><span>Dirty price</span></h2>
+<p class="plain">What I’d really pay for a bond. It’s the quoted clean price plus the interest built up since the last coupon.</p>
+<div class="cap" id="cap-dirty">$longest on $valuation_day, in PLN</div>
+$draw_dirty
+<div class="formula">dirty = clean + accrued</div>
+<p class="example">$longest: $longest_clean + $longest_accrued = PLN $longest_dirty.</p>
+</section>
+
+<section class="term" id="term-ytm" hidden>
+<h2><span>Yield to maturity</span></h2>
+<p class="plain">The one yearly rate at which all the bond’s payments are worth exactly its price today.</p>
+<div class="cap" id="cap-ytm">Price of $longest for each yield</div>
+$draw_ytm
+<div class="formula">price = Σ payment<sub>t</sub> / (1 + y)ᵗ</div>
+<p class="example">At $longest_yield% a year the $longest_payments payments of $longest are worth PLN $longest_dirty. When the yield goes up, the price goes down.</p>
+</section>
+
+<section class="term" id="term-dmac" hidden>
+<h2><span>Macaulay duration</span></h2>
+<p class="plain">The average time I wait for the bond’s money. Each payment counts for as much as it’s worth today.</p>
+<div class="cap" id="cap-dmac">Payments of $longest balance at $longest_macaulay years</div>
+$draw_dmac
+<div class="formula">D<sub>Mac</sub> = Σ t × PV<sub>t</sub> / price</div>
+<p class="example">$longest repays in $longest_years years, but its duration is $longest_macaulay. The yearly coupons come earlier and pull the average down.</p>
+</section>
+
+<section class="term" id="term-dmod">
+<h2><span>Modified duration</span></h2>
+<p class="plain">How many percent the price falls when yields rise by 1 percentage point.</p>
+<div class="cap" id="cap-dmod">Price after a 1 pp rise, by duration</div>
+$draw_dmod
+<div class="formula">D<sub>mod</sub> = D<sub>Mac</sub> / (1 + yield)</div>
+<p class="example">$longest: $longest_macaulay / $longest_growth = $longest_modified. So a 1 pp rise takes about $longest_fall% off its price. The shortest bond, $shortest, loses only $shortest_fall%.</p>
+</section>
+
+<section class="term" id="term-conv" hidden>
+<h2><span>Convexity</span></h2>
+<p class="plain">The bend in the price curve. Duration draws a straight line, so it makes losses look bigger and gains smaller than they are.</p>
+<div class="cap" id="cap-conv">The bend, drawn larger than life</div>
+$draw_conv
+<div class="formula">ΔP / P ≈ −D<sub>mod</sub> × Δy + ½ × C × Δy²</div>
+<p class="example">At +1 pp duration alone says I lose PLN $up_duration. Repriced in full it’s $up_total. Convexity explains $up_convexity of the $up_rest between them.</p>
+</section>
+
+<section class="term" id="term-dv01" hidden>
+<h2><span>DV01</span></h2>
+<p class="plain">What I lose in PLN when yields rise by one basis point, 0.01 pp.</p>
+<div class="cap" id="cap-dv01">PLN lost per basis point, by years left</div>
+$draw_dv01
+<div class="formula">DV01 = D<sub>mod</sub> × value × 0.0001</div>
+<p class="example">The whole portfolio loses PLN $dv01 per basis point. $longest alone loses PLN $longest_dv01.</p>
+</section>
+
+<section class="term" id="term-share" hidden>
+<h2><span>Share of the risk</span></h2>
+<p class="plain">How much of the portfolio’s DV01 comes from one bond.</p>
+<div class="cap" id="cap-share">$bond_count_capital bonds: share of value and of risk</div>
+$draw_share
+<div class="formula">share = $longest_dv01 / $dv01 = $longest_share%</div>
+<p class="example">$longest is only $longest_value_share% of the value, but it repays last and carries $longest_share% of the risk.</p>
+</section>
+
+<section class="term" id="term-curve" hidden>
+<h2><span>Yield curve</span></h2>
+<p class="plain">What the Polish state pays to borrow, by length of the loan. It slopes up, so lending for longer pays more.</p>
+<div class="cap" id="cap-curve">Polish yields today, by years to maturity</div>
+$draw_curve
+<div class="formula">price = Σ payment<sub>t</sub> / (1 + s<sub>t</sub>)ᵗ</div>
+<p class="example">I built it from $curve_bonds bonds. One year pays $rate_1% and $last_year_word years $rate_last%.</p>
+</section>
+
+<section class="term" id="term-boot" hidden>
+<h2><span>Bootstrapping</span></h2>
+<p class="plain">Building the curve one bond at a time. Each new bond adds one rate, and the rates before it stay fixed.</p>
+<div class="cap" id="cap-boot">Each new bond adds one point</div>
+$draw_boot
+<div class="formula">s<sub>1</sub> → s<sub>2</sub> → … → s<sub>$curve_bonds</sub></div>
+<p class="example">I start with the shortest bond. When I reach $longest, its earlier payments already have rates, so only the last one is unknown.</p>
+</section>
+
+<section class="term" id="term-fwd" hidden>
+<h2><span>Forward rate</span></h2>
+<p class="plain">The rate the curve implies for one single year in the future. It isn’t a forecast.</p>
+<div class="cap" id="cap-fwd">Two ways to lend for two years</div>
+$draw_fwd
+<div class="formula">(1 + s<sub>2</sub>)² = (1 + s<sub>1</sub>) × (1 + f)</div>
+<p class="example">Two years at $rate_2% pay the same as one year at $rate_1% and the next one at $forward_2%.</p>
+</section>
+
+<section class="term" id="term-bp" hidden>
+<h2><span>Basis point</span></h2>
+<p class="plain">One hundredth of a percentage point. Traders count changes in yields this way.</p>
+<div class="cap" id="cap-bp">March 2026 on a ruler of 100 basis points</div>
+$draw_bp
+<div class="formula">1 bp = 0.01 pp = 0.0001</div>
+<p class="example">In March 2026 the Polish 10-year yield rose by $polish_rise bp, so by $polish_rise_pp pp.</p>
+</section>
+
+<section class="term" id="term-spread" hidden>
+<h2><span>Spread to Bunds</span></h2>
+<p class="plain">The gap between Polish and German 10-year yields.</p>
+<div class="cap" id="cap-spread">Rise in 10-year yields, March 2026</div>
+$draw_spread
+<div class="formula">spread = y<sub>PL</sub> − y<sub>DE</sub></div>
+<p class="example">It widened by $spread_rise bp in March 2026. Part of it is credit risk, and part comes from the currency and different interest rates.</p>
+</section>
+
+<section class="term" id="term-par" hidden>
+<h2><span>Pull to par</span></h2>
+<p class="plain">As the last payment gets closer, the clean price drifts to PLN $face.</p>
+<div class="cap" id="cap-par">Clean price until the end, if yields don’t change</div>
+$draw_par
+<div class="formula">clean price → $face</div>
+<p class="example">$longest costs $longest_clean, so it has $longest_climb to climb. $above_par costs $above_par_clean and slowly loses the extra.</p>
+</section>
+
+<section class="term" id="term-roll" hidden>
+<h2><span>Roll-down</span></h2>
+<p class="plain">After a year $last_year_bond is $year_before_bond. The curve slopes up, so its yield falls and its price rises.</p>
+<div class="cap" id="cap-roll">My curve: $last_year years today, $year_before years next year</div>
+$draw_roll
+<div class="formula">s<sub>$last_year</sub> = $rate_last% → s<sub>$year_before</sub> = $rate_before%</div>
+<p class="example">In my portfolio it’s worth PLN $roll_down a year, $roll_down_pct% of the value, as long as the curve doesn’t move.</p>
+</section>
+
+<section class="term" id="term-ret" hidden>
+<h2><span>One-year return</span></h2>
+<p class="plain">What I earn if the yield curve stays put.</p>
+<div class="cap" id="cap-ret">One year, curve unchanged, in %</div>
+$draw_ret
+<div class="formula">coupons + pull to par + roll-down</div>
+<p class="example">$coupons_pct% from coupons, $pull_to_par_pct% because prices drift towards $face, and $roll_down_pct% because a shorter bond gets a lower yield.</p>
+</section>
+
+<section class="term" id="term-be" hidden>
+<h2><span>Break-even</span></h2>
+<p class="plain">How far a bond’s own yield can rise in a year before the price loss eats everything it earns.</p>
+<div class="cap" id="cap-be">Break-even by bond in pp, by years left</div>
+$draw_be
+<div class="formula">break-even ≈ yield / D<sub>mod</sub> in a year</div>
+<p class="example">For the portfolio $average_yield / $duration_after is about $break_even_formula pp, and $break_even when repriced in full. $longest has room for only $longest_break_even pp.</p>
+</section>
+
+<section class="term" id="term-var" hidden>
+<h2><span>Value at Risk (VaR)</span></h2>
+<p class="plain">A loss I’d stay under in 95 out of 100 months, if the future looks like my history.</p>
+<div class="cap" id="cap-var">100 simulated months</div>
+$draw_var
+<div class="formula">VaR = $var_place worst of $months</div>
+<p class="example">It’s PLN $var_95, or $var_95_pct% of the portfolio. It says nothing about how bad the other five months get.</p>
+</section>
+
+<section class="term" id="term-es" hidden>
+<h2><span>Expected shortfall (ES)</span></h2>
+<p class="plain">The average loss in the worst five months out of a hundred.</p>
+<div class="cap" id="cap-es">The worst months, results in PLN thousand</div>
+$draw_es
+<div class="formula">ES = average of the $worst_months worst</div>
+<p class="example">VaR is PLN $var_95, the mildest of these $worst_months months. Their average is PLN $es_95.</p>
+</section>
+
+<section class="term" id="term-bt" hidden>
+<h2><span>Backtest</span></h2>
+<p class="plain">A check of the daily VaR. I set it from the past $window days, look at the next day and count how often the loss was bigger.</p>
+<div class="cap" id="cap-bt">Days with a loss bigger than the VaR</div>
+$draw_bt
+<div class="formula">expected = $tested_days × $worst_days / $window_and_one ≈ $expected</div>
+<p class="example">The VaR failed on $exceeded days. Of those, $most_exceeded were in $most_exceeded_year and only $least_exceeded in $least_exceeded_year.</p>
+</section>
+
+<section class="term" id="term-rho" hidden>
+<h2><span>Correlation</span></h2>
+<p class="plain">+1 means two things always move together, −1 always the opposite way.</p>
+<div class="cap" id="cap-rho">What the number looks like. The points are made up.</div>
+$draw_rho
+<div class="formula">ρ = Cov(bonds, stocks) / (σ<sub>b</sub> × σ<sub>s</sub>)</div>
+<p class="example">With $rolling_weeks weeks of data, anything between −$band and +$band could be chance. Only $standing_out stand out.</p>
+</section>
+
+<section class="term" id="term-pl" hidden>
+<h2><span>P&amp;L explain</span></h2>
+<p class="plain">I split a real result into its sources and see how much the model can’t explain.</p>
+<div class="cap" id="cap-pl">One real month: PLN $actual</div>
+$draw_pl
+<div class="formula">interest + par + roll + yields + rest</div>
+<p class="example">From $explain_period the portfolio earned PLN $actual. My model missed PLN $unexplained, less than $unexplained_limit%. No coupon was paid in that time, so the first part is accrued interest.</p>
+</section>
+
+<div class="turn"><button type="button" class="btn" data-move="-1">Previous</button><button type="button" class="btn" data-move="1">Next term</button></div>
+<div class="idx hp">
+<button type="button" class="tb" data-term="coupon">Coupon</button>
+<button type="button" class="tb" data-term="dirty">Dirty price</button>
+<button type="button" class="tb" data-term="ytm">Yield to maturity</button>
+<button type="button" class="tb" data-term="dmac">Macaulay duration</button>
+<button type="button" class="tb" data-term="dmod">Modified duration</button>
+<button type="button" class="tb" data-term="conv">Convexity</button>
+<button type="button" class="tb" data-term="dv01">DV01</button>
+<button type="button" class="tb" data-term="share">Share of the risk</button>
+<button type="button" class="tb" data-term="curve">Yield curve</button>
+<button type="button" class="tb" data-term="boot">Bootstrapping</button>
+<button type="button" class="tb" data-term="fwd">Forward rate</button>
+<button type="button" class="tb" data-term="bp">Basis point</button>
+<button type="button" class="tb" data-term="spread">Spread to Bunds</button>
+<button type="button" class="tb" data-term="par">Pull to par</button>
+<button type="button" class="tb" data-term="roll">Roll-down</button>
+<button type="button" class="tb" data-term="ret">One-year return</button>
+<button type="button" class="tb" data-term="be">Break-even</button>
+<button type="button" class="tb" data-term="var">Value at Risk</button>
+<button type="button" class="tb" data-term="es">Expected shortfall</button>
+<button type="button" class="tb" data-term="bt">Backtest</button>
+<button type="button" class="tb" data-term="rho">Correlation</button>
+<button type="button" class="tb" data-term="pl">P&amp;L explain</button>
+</div>
+</aside>

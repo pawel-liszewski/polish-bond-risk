@@ -7,7 +7,7 @@ import pytest
 import test_reference as ref
 from bondrisk import curve, data, pricing, returns, risk, scenarios
 from test_data import local_file
-from test_pricing import whole_years
+from test_pricing import reference_inputs, whole_years
 from test_scenarios import (
     FLATTENING, RISING, STEEPENING, flat, march_2026_shift, parallel, sample_inputs,
 )
@@ -243,6 +243,44 @@ def test_unquoted_bond_is_rejected():
         returns.return_table(portfolio, quotes, spot_curve, SHIFTS)
     with pytest.raises(ValueError, match="WS0429"):
         returns.break_even_table(portfolio, quotes)
+
+
+# --- Shifts in small steps ------------------------------------------------------------------------
+
+
+def test_grid_of_the_reference_bond():
+    grid = returns.grid_table(*reference_inputs(), flat(0.06)).set_index("shift_pp")
+    assert grid.index.tolist() == [quarter / 4 for quarter in range(-12, 13)]
+    assert grid.loc[1, "result_pct"] == pytest.approx(100 * ref.RETURN_1Y_YIELD_TO_7, abs=1e-4)
+    # Nothing moves and the curve is flat, so the bond earns its yield to maturity.
+    assert grid.loc[0, "result_pct"] == pytest.approx(6)
+
+
+def test_grid_agrees_with_the_scenarios():
+    portfolio, quotes, spot_curve = sample_inputs()
+    grid = returns.grid_table(portfolio, quotes, spot_curve).set_index("shift_pp")
+    table = returns.return_table(portfolio, quotes, spot_curve, SHIFTS)
+    totals = returns.portfolio_totals(table).set_index("scenario")
+    names = {0: "curve unchanged"} | {pp: f"parallel {pp:+d} pp" for pp in (-2, -1, 1, 2)}
+    for shift, name in names.items():
+        assert grid.loc[shift].tolist() == pytest.approx(totals.loc[name].tolist())
+
+
+def test_reference_shift_with_a_zero_result():
+    # Without roll-down the curve can move by exactly the break-even.
+    shift = returns.zero_result_shift(*reference_inputs(), flat(0.06))
+    assert shift == pytest.approx(100 * ref.BREAK_EVEN_FULL, abs=1e-4)
+
+
+def test_result_is_zero_at_this_shift():
+    portfolio, quotes, spot_curve = sample_inputs()
+    zero = returns.zero_result_shift(portfolio, quotes, spot_curve) / 100
+    moves = {"below": zero - 0.001, "at": zero, "above": zero + 0.001}
+    shifts = {name: parallel(shift) for name, shift in moves.items()}
+    table = returns.return_table(portfolio, quotes, spot_curve, shifts)
+    results = returns.portfolio_totals(table)["result"]
+    assert results[1] == pytest.approx(0, abs=1e-6)
+    assert results[0] > 0 > results[2]
 
 
 # --- Real data --------------------------------------------------------------------------------

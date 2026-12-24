@@ -10,7 +10,9 @@ Conventions used in the whole module:
 The formulas for prices and yields take times in years, not dates. Dates are turned into times
 in one place only (``coupon_schedule`` and ``cash_flows``).
 
-Run ``python -m bondrisk.pricing`` to price the portfolio and write ``output/pricing.csv``.
+Run ``python -m bondrisk.pricing`` to write ``output/pricing.csv`` (prices and yields),
+``output/payments.csv`` (every payment still to come), ``output/payments_yearly.csv`` (the same by
+year) and ``output/price_paths.csv`` (points for two drawings of the price).
 """
 
 from pathlib import Path
@@ -26,6 +28,7 @@ OUTPUT_DIR = Path(__file__).resolve().parent.parent / "output"
 FACE = 1000.0  # PLN
 DAYS_PER_YEAR = 365
 YTM_BRACKET = (-0.5, 1.0)  # the yield is searched between -50% and 100%
+DRAWN_YIELDS = np.linspace(-0.04, 0.04, 21)  # distance from today's yield, see ``price_paths``
 
 
 def coupon_schedule(maturity, settlement):
@@ -141,14 +144,94 @@ def price_table(quotes):
     return pd.DataFrame(rows)
 
 
-def main():
-    """Price the portfolio bonds, print the table and save it to output/pricing.csv."""
-    portfolio, quotes = data.load_portfolio(), data.load_quotes()
+def held_bonds(portfolio, quotes):
+    """The bonds of the portfolio one by one: row, times, amounts and yield to maturity.
+
+    Times are in years from settlement and amounts in PLN for one bond.
+    """
     data.check_portfolio_is_quoted(portfolio, quotes)
-    table = price_table(quotes[quotes["series"].isin(portfolio["series"])])
+    yields = price_table(quotes).set_index("series")["ytm_pct"] / 100
+    settlement = quotes["settlement_date"].iloc[0]
+    for bond in portfolio.itertuples():
+        _, payment_dates = coupon_schedule(bond.maturity, settlement)
+        times, amounts = cash_flows(bond.coupon_pct / 100 * FACE, payment_dates, settlement)
+        yield bond, payment_dates, times, amounts, yields[bond.series]
+
+
+def payment_table(portfolio, quotes):
+    """Every payment still to come: one row per series and date, in PLN for all bonds held.
+
+    PV_t = CF_t / (1 + y)^t
+
+    CF_t: payment in PLN (``coupon`` plus ``principal``), t: years to the payment, y: yield to
+    maturity of the bond. The present values of one series add up to its value today, so each of
+    them shows how much of that value comes from a single payment.
+    """
+    tables = []
+    for bond, payment_dates, times, amounts, y in held_bonds(portfolio, quotes):
+        coupon = bond.coupon_pct / 100 * FACE
+        tables.append(pd.DataFrame({
+            "series": bond.series,
+            "date": [f"{day:%Y-%m-%d}" for day in payment_dates],
+            "years": times,
+            "coupon": bond.quantity * coupon,
+            "principal": bond.quantity * (amounts - coupon),
+            "present_value": bond.quantity * amounts / (1 + y) ** times,
+        }))
+    return pd.concat(tables, ignore_index=True)
+
+
+def yearly_payments(payments):
+    """What the portfolio pays in every calendar year in PLN: coupons, principal and their sum."""
+    years = payments["date"].str[:4].astype(int).rename("year")
+    table = payments.groupby(years)[["coupon", "principal"]].sum().reset_index()
+    return table.assign(total=table["coupon"] + table["principal"])
+
+
+def price_paths(portfolio, quotes):
+    """Points of two lines for every bond held: ``x`` and the price of one bond in PLN.
+
+    * ``by yield``: the dirty price for yields up to 4 pp below and above today's one. ``x`` is the
+      yield in percent, and the middle point is the price today.
+    * ``by time``: the clean price today and on every coupon date, if the yield never changes. ``x``
+      is the time from settlement in years. Interest starts again from zero on a coupon date, so
+      the clean price is then the dirty price of the payments that are left. On the last date only
+      the face value is left. This is pull-to-par.
+    """
+    clean = price_table(quotes).set_index("series")["clean_price"]
+    rows = []
+    for bond, _, times, amounts, y in held_bonds(portfolio, quotes):
+        for change in DRAWN_YIELDS:
+            price = dirty_price(times, amounts, y + change)
+            rows.append((bond.series, "by yield", 100 * (y + change), price))
+        rows.append((bond.series, "by time", 0.0, clean[bond.series]))
+        for paid, now in enumerate(times[:-1], start=1):
+            price = dirty_price(times[paid:] - now, amounts[paid:], y)
+            rows.append((bond.series, "by time", now, price))
+        rows.append((bond.series, "by time", times[-1], FACE))
+    return pd.DataFrame(rows, columns=["series", "line", "x", "price"])
+
+
+def report(portfolio, quotes):
+    """All tables of this module, keyed by the name of the output file."""
+    data.check_portfolio_is_quoted(portfolio, quotes)
+    payments = payment_table(portfolio, quotes)
+    return {
+        "pricing.csv": price_table(quotes[quotes["series"].isin(portfolio["series"])]),
+        "payments.csv": payments,
+        "payments_yearly.csv": yearly_payments(payments),
+        "price_paths.csv": price_paths(portfolio, quotes),
+    }
+
+
+def main():
+    """Price the portfolio bonds, list their payments, save all tables and print the short ones."""
     OUTPUT_DIR.mkdir(exist_ok=True)
-    table.round(6).to_csv(OUTPUT_DIR / "pricing.csv", index=False, lineterminator="\n")
-    print(table.round(4).to_string(index=False))
+    for name, table in report(data.load_portfolio(), data.load_quotes()).items():
+        table.round(6).to_csv(OUTPUT_DIR / name, index=False, lineterminator="\n")
+        short = len(table) <= 20
+        print(f"{name}: {len(table)} rows")
+        print(table.round(4).to_string(index=False) if short else "(not printed)", end="\n\n")
 
 
 if __name__ == "__main__":

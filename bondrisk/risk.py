@@ -144,9 +144,9 @@ def risk_table(portfolio, quotes):
     return table
 
 
-def main():
-    """Measure the risk of the portfolio, print it and save it to output/risk.csv."""
-    table = risk_table(data.load_portfolio(), data.load_quotes())
+def report(portfolio, quotes):
+    """The table of this module, keyed by the name of the output file: positions and portfolio."""
+    table = risk_table(portfolio, quotes)
     total = portfolio_risk(table["value"], table["modified_duration"], table["convexity"])
     total |= {
         "series": "PORTFOLIO",
@@ -154,7 +154,12 @@ def main():
         "value_share_pct": 100.0,
         "dv01_share_pct": 100.0,
     }
-    table = pd.concat([table, pd.DataFrame([total])], ignore_index=True)
+    return {"risk.csv": pd.concat([table, pd.DataFrame([total])], ignore_index=True)}
+
+
+def main():
+    """Measure the risk of the portfolio, print it and save it to output/risk.csv."""
+    table = report(data.load_portfolio(), data.load_quotes())["risk.csv"]
     pricing.OUTPUT_DIR.mkdir(exist_ok=True)
     table.round(6).to_csv(pricing.OUTPUT_DIR / "risk.csv", index=False, lineterminator="\n")
     print(table.round(4).to_string(index=False, na_rep="-"))
