@@ -35,6 +35,8 @@ def test_counts():
 
 def test_dates_and_lists():
     assert words.day("2026-03-05") == "5 March 2026"
+    assert words.day("2026-03-05", year=False) == "5 March"
+    assert words.short_day("2026-03-05") == "5 Mar 2026"
     assert words.period("2026-03-05", "2026-04-10") == "5 March to 10 April 2026"
     assert words.period("2025-12-30", "2026-01-28") == "30 December 2025 to 28 January 2026"
     assert words.listed(["A"]) == "A"

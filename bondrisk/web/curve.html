@@ -1,0 +1,53 @@
+<section class="field pad">
+<div class="wrap headline">
+<h1 class="h1">Lending to Poland for $last_year_word years pays $curve_rise&nbsp;pp more than for&nbsp;one.</h1>
+<p class="sub">The black hill is the yearly rate for a single payment after $first_year to $last_year years. The white steps are the <button type="button" class="tb" data-term="fwd">forward rates</button>, one for each separate year.</p>
+</div>
+<div class="wrap peak">
+$curve_hill
+</div>
+</section>
+
+<section class="ground pad">
+<div class="wrap hill-years" aria-hidden="true">$curve_years</div>
+<div class="wrap kpis">
+<div><div class="kn"><button type="button" class="tb" data-term="curve">One year</button></div><div class="kv">$rate_1%</div><div class="kt">What the state pays for a one-year loan.</div></div>
+<div><div class="kn"><button type="button" class="tb" data-term="curve">$last_year_capital years</button></div><div class="kv">$rate_last%</div><div class="kt">The longest full year my bonds cover.</div></div>
+<div><div class="kn"><button type="button" class="tb" data-term="boot">Bonds used</button></div><div class="kv">$curve_bonds</div><div class="kt">Treasury bonds from the official fixing, added one by one.</div></div>
+<div><div class="kn"><button type="button" class="tb" data-term="bp">Vs an independent curve</button></div><div class="kv">$reference_bp bp</div><div class="kt">Average difference from $compared_from to $compared_to years. I&nbsp;set the limit at $average_limit beforehand.</div></div>
+</div>
+</section>
+
+<main class="pad"><div class="wrap grid">
+<div class="col">
+<div class="o1">
+<h2 class="h2">PLN $face paid in $last_year_word years is worth PLN $last_worth today</h2>
+<p class="lead">The curve turns every future payment into today’s money. That’s how I price each bond.</p>
+<div class="scroll"><table class="t" style="min-width: 420px">
+<thead><tr>
+<th scope="col" style="width: 16%">Paid in</th>
+<th scope="col" style="width: 20%" data-term="curve"><button type="button" class="tb" data-term="curve">Rate today</button></th>
+<th scope="col" style="width: 22%" data-term="fwd"><button type="button" class="tb" data-term="fwd">Forward rate for that year</button></th>
+<th scope="col" style="width: 42%">PLN $face then is worth now</th>
+</tr></thead>
+<tbody>
+$rate_rows
+</tbody></table></div>
+</div>
+
+<div class="o3">
+<div class="panel"><h2 class="h2">How I built the curve</h2>
+<p class="lead">I used <button type="button" class="tb" data-term="boot">bootstrapping</button>, so the curve gives back the market price of every bond.</p>
+<ol class="stages">
+<li>Sort the $curve_bonds bonds from the shortest to the longest.</li>
+<li>Find the rate that gives the first bond its market price.</li>
+<li>Keep that rate, take the next bond and find the rate for its last payment. Repeat until the last bond.</li>
+</ol></div>
+<div class="notes">
+<div><h3 class="h3">How to read it</h3><p>A steep hill means long loans pay much more than short ones. When a step is above the hill, the hill goes up that year.</p></div>
+<div><h3 class="h3">What it doesn’t tell you</h3><p>It doesn’t say where rates will go. The dip in year $dip_year comes from a few bonds priced slightly off a smooth curve. My method has to hit every price exactly, so it shows up here.</p></div>
+</div>
+<p class="next"><button type="button" class="btn" data-tab="scenarios">Next: scenarios</button></p>
+</div>
+</div>
+</div></main>

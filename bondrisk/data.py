@@ -168,6 +168,11 @@ def load_bond_yield(series, date, path=DATA_DIR / "yields.json"):
     raise ValueError(f"{path}: no yield of {series} for {pd.Timestamp(date):%Y-%m-%d}")
 
 
+def load_quoted_series(date, path=DATA_DIR / "yields.json"):
+    """Names of all bonds that were on the fixing on one day."""
+    return [bond["name"] for bond in _load_snapshot(date, path)["bonds"]]
+
+
 def select_days(history, days):
     """Rows of a daily history for the given days, in that order. A missing day is an error."""
     indexed = history.set_index("date")

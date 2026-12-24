@@ -3,6 +3,7 @@
 import json
 
 import numpy as np
+import pandas as pd
 import pytest
 
 import test_reference as ref
@@ -12,11 +13,6 @@ from test_pricing import whole_years
 
 RATE_TOL = 1e-6
 ROUNDED_TOL = 0.0001  # for reference rates given with two decimals in percent
-
-# Agreed before the curve was calculated. Yields from the reference curve were already known to
-# differ from the fixing by 2.5 bp on average and by 11 bp at most.
-MEAN_DIFFERENCE_BP = 5
-LARGEST_DIFFERENCE_BP = 15
 
 
 def single_payment(years, rate):
@@ -155,6 +151,13 @@ def test_yearly_table_compares_from_two_years():
     assert table.loc[5, "difference_bp"] == pytest.approx(expected)
 
 
+def test_todays_value_uses_the_rounded_rate():
+    yearly = pd.DataFrame({"years": [1, 2], "spot_pct": [4.0042, 4.9958]})  # 4.00% and 5.00%
+    table = curve.discounted_table(yearly)
+    assert table["years"].tolist() == [1, 2]
+    assert table["present_value"].tolist() == pytest.approx([1000 / 1.04, 1000 / 1.05**2])
+
+
 def test_reference_curve_for_a_missing_day_is_rejected(tmp_path):
     path = tmp_path / "yields.json"
     path.write_text(json.dumps({"snaps": []}), encoding="utf-8")
@@ -173,5 +176,7 @@ def test_real_curve_is_close_to_yield_cartography():
     table = curve.yearly_table(curve.bootstrap(curve.quoted_bonds(quotes)), reference)
     difference = table["difference_bp"].dropna().abs()
     assert len(difference) == 8
-    assert difference.mean() <= MEAN_DIFFERENCE_BP
-    assert difference.max() <= LARGEST_DIFFERENCE_BP
+    # The limits were agreed before the first calculation, so they must stay as they are.
+    assert (curve.AVERAGE_LIMIT_BP, curve.LARGEST_LIMIT_BP) == (5, 15)
+    assert difference.mean() <= curve.AVERAGE_LIMIT_BP
+    assert difference.max() <= curve.LARGEST_LIMIT_BP

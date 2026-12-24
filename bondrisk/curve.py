@@ -8,7 +8,8 @@ Conventions, on top of those in ``pricing``:
 * there is no rate after the last point: asking for one is an error, not a guess.
 
 Run ``python -m bondrisk.curve`` to build the curve from all quoted bonds. It writes the curve
-points to ``output/curve.csv`` and yearly spot and forward rates to ``output/curve_yearly.csv``.
+points to ``output/curve.csv``, yearly spot and forward rates to ``output/curve_yearly.csv`` and
+today's value of a later payment to ``output/discounted.csv``.
 """
 
 import numpy as np
@@ -18,6 +19,12 @@ from scipy.optimize import brentq
 from bondrisk import data, pricing
 
 COMPARISON_YEARS = range(2, 10)  # the reference curve is not reliable below 1.5 years
+
+# Limits for the average and the largest difference from the reference curve, in basis points. They
+# were agreed before our curve was calculated. Yields from the reference curve were already known to
+# differ from the fixing by 2.5 bp on average and by 11 bp at most.
+AVERAGE_LIMIT_BP = 5
+LARGEST_LIMIT_BP = 15
 
 
 def spot_rate(t, curve):
@@ -121,12 +128,30 @@ def yearly_table(curve, reference=None):
     return table
 
 
+def discounted_table(yearly):
+    """What the face value paid after 1, 2, 3 and more years is worth today, in PLN.
+
+    PV_t = N / (1 + s_t)^t
+
+    N: face value, t: years to the payment, s_t: spot rate for t years as a fraction. The rates
+    from ``yearly_table`` are rounded to 0.01 pp first. The dashboard shows them this way, so its
+    readers can check every number in this table.
+    """
+    rates = yearly["spot_pct"].round(2) / 100
+    return pd.DataFrame({
+        "years": yearly["years"],
+        "present_value": pricing.FACE / (1 + rates) ** yearly["years"],
+    })
+
+
 def report(quotes, reference=None):
-    """Both tables of this module, keyed by the name of the output file."""
+    """All tables of this module, keyed by the name of the output file."""
     curve = bootstrap(quoted_bonds(quotes))
+    yearly = yearly_table(curve, reference)
     return {
         "curve.csv": node_table(quotes, curve),
-        "curve_yearly.csv": yearly_table(curve, reference),
+        "curve_yearly.csv": yearly,
+        "discounted.csv": discounted_table(yearly),
     }
 
 

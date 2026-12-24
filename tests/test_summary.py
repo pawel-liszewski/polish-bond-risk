@@ -20,6 +20,21 @@ def test_largest_difference_from_the_fixing():
     assert largest == pytest.approx(0.4)  # the difference of 9 bp is on the short bond
 
 
+def test_dip_of_the_forward_rate():
+    yearly = pd.DataFrame({
+        "years": [1, 2, 3, 4, 5],
+        "forward_pct": [np.nan, 5.0, 6.0, 5.4, 5.8],  # changes by +1.0, -0.6 and +0.4
+        "reference_pct": [np.nan, 4.0, 4.5, 5.0, 5.2],
+    })
+    year, smooth = summary.forward_dip(yearly)
+    assert year == 4
+    before, after = 1.045**3 / 1.04**2, 1.05**4 / 1.045**3  # the years 3 and 4 on the smooth curve
+    assert smooth == pytest.approx(100 * (after - before))
+    # Without the reference curve in these years nothing is known about it.
+    unknown = yearly.assign(reference_pct=[np.nan, np.nan, 4.5, 5.0, 5.2])
+    assert np.isnan(summary.forward_dip(unknown)[1])
+
+
 def test_year_with_the_highest_correlation_is_left_out():
     weeks = pd.DataFrame({
         "date": ["2021-01-08", "2021-06-04", "2021-11-05", "2022-01-07", "2022-06-03",
@@ -73,6 +88,23 @@ def test_report_on_invented_data(first):
     assert average == pytest.approx(difference.abs().mean(), abs=1e-3)
     largest = numbers["largest difference from the reference curve"]
     assert largest == pytest.approx(difference.abs().max(), abs=1e-3)
+
+    assert numbers["rise of the curve"] == pytest.approx(ours[9] - ours[1], abs=1e-5)
+
+    # The largest fall of the forward rate, found once more from the spot rates.
+    grown = {t: (1 + ours[t] / 100) ** t for t in range(1, 10)}
+    forward = {t: grown[t] / grown[t - 1] for t in range(2, 10)}
+    changes = {t: forward[t] - forward[t - 1] for t in range(3, 10)}
+    assert numbers["year of the dip"] == min(changes, key=changes.get)
+    assert numbers["reference curve in the year of the dip"] > 0
+
+    # DS0436 was missing on both days of March 2026 and PS1031 only on the first one.
+    assert numbers["bonds not quoted in March 2026"] == 2
+
+    unchanged = pd.read_csv(first.folder / "returns.csv").iloc[0]
+    after = pd.read_csv(first.folder / "break_even.csv")["modified_duration_after"].iloc[-1]
+    room = 100 * unchanged["roll_down"] / unchanged["value"] / after
+    assert numbers["room from roll-down"] == pytest.approx(room, abs=1e-5)
 
     # The one-year result changes its sign between two neighbouring steps of the slider.
     result = pd.read_csv(first.folder / "returns_grid.csv").set_index("shift_pp")["result"]

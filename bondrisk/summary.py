@@ -29,6 +29,25 @@ def fixing_difference(quotes):
     return len(compared), difference.max()
 
 
+def forward_dip(yearly):
+    """The year in which our forward rate falls the most, and what the reference curve does then.
+
+    d_t = f_t - f_(t-1)
+
+    f_t: forward rate for the year from t - 1 to t in percent, yearly: ``curve_yearly.csv``. The
+    table has only spot rates of the reference curve, so its forward rates are worked out here. If
+    this smooth curve has no fall in the same year, ours comes from the prices of single bonds.
+    Returns the year t with the lowest d_t on our curve and d_t of the reference curve in pp.
+    """
+    rates = yearly.set_index("years")
+    year = rates["forward_pct"].diff().idxmin()
+    smooth = rates["reference_pct"] / 100
+    before, after = (
+        curve.forward_rate(smooth[end - 1], end - 1, smooth[end], end) for end in (year - 1, year)
+    )
+    return year, 100 * (after - before)
+
+
 def without_strongest_year(weeks, by_period):
     """The correlation with WIG20 after leaving out the year in which it was the highest.
 
@@ -54,11 +73,12 @@ def worst_month(yields, results):
     return days[days.index(worst["date"]) - var.MONTH], worst["date"], worst["result"]
 
 
-def report(portfolio, quotes, new_quotes, yields, tables):
+def report(portfolio, quotes, new_quotes, yields, march_series, tables):
     """The table of this module, keyed by the name of the output file.
 
-    new_quotes: the later fixing used by ``explain``, tables: tables of the other modules, keyed by
-    the name of the file.
+    new_quotes: the later fixing used by ``explain``, march_series: names of the bonds that were on
+    the fixing on both days of ``scenarios.MARCH_2026``, one list for each day, tables: tables of
+    the other modules, keyed by the name of the file.
     """
     spot_curve = curve.bootstrap(curve.quoted_bonds(quotes))
     nodes = tables["curve.csv"]
@@ -66,13 +86,19 @@ def report(portfolio, quotes, new_quotes, yields, tables):
         nodes["series"] == portfolio.loc[portfolio["maturity"].idxmax(), "series"]
     ].iloc[0]
     bonds, fixing_bp = fixing_difference(quotes)
-    compared = tables["curve_yearly.csv"].dropna(subset="difference_bp")
+    yearly = tables["curve_yearly.csv"]
+    compared = yearly.dropna(subset="difference_bp")
     reference_bp = compared["difference_bp"].abs()
+    dip, smooth_change = forward_dip(yearly)
     year, rho, band = without_strongest_year(
         tables["equity.csv"], tables["equity_correlation.csv"]
     )
     first_day, last_day, loss = worst_month(yields, tables["var_results.csv"])
     zero = returns.zero_result_shift(portfolio, quotes, spot_curve)
+    unchanged = tables["returns.csv"].set_index("scenario").loc["curve unchanged"]
+    after = tables["break_even.csv"].set_index("series").at["PORTFOLIO", "modified_duration_after"]
+    room = 100 * returns.roll_down_room(unchanged["roll_down"], unchanged["value"], after)
+    not_quoted = set(portfolio["series"]) - set.intersection(*map(set, march_series))
 
     def first(dates):
         return f"{dates.iloc[0]:%Y-%m-%d}"
@@ -90,7 +116,13 @@ def report(portfolio, quotes, new_quotes, yields, tables):
         ("last year compared with the reference curve", compared["years"].max(), None, "years"),
         ("average difference from the reference curve", reference_bp.mean(), None, "bp, spot rate"),
         ("largest difference from the reference curve", reference_bp.max(), None, "bp, spot rate"),
+        ("rise of the curve", yearly["spot_pct"].iloc[-1] - yearly["spot_pct"].iloc[0], None,
+         "pp, from the first whole year to the last one"),
+        ("year of the dip", dip, None, "the largest fall of our forward rate"),
+        ("reference curve in the year of the dip", smooth_change, None, "pp, its forward rate"),
         ("shift with a zero one-year result", zero, None, "pp, the whole curve"),
+        ("room from roll-down", room, None, "pp, a rise that takes roll-down back"),
+        ("bonds not quoted in March 2026", len(not_quoted), None, "of those I hold today"),
         ("year with the highest correlation", year, None, "portfolio and WIG20"),
         ("correlation without this year", rho, None, "all other weeks"),
         ("band without this year", band, None, "closer to zero than this could be chance"),

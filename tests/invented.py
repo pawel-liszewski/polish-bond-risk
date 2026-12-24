@@ -15,13 +15,14 @@ FIRST_CURVE_BONDS = [
     ("PS0727", 2.5, "2027-07-25"), ("DS1030", 4.0, "2030-10-25"), ("PS0732", 5.0, "2032-07-25"),
     ("DS1034", 5.0, "2034-10-25"), ("DS1135", 5.0, "2035-11-25"),
 ]
+# The two longest bonds have low coupons. They are cheap, so they make a third of the value.
 SECOND_PORTFOLIO = [
-    ("PS0328", 1.75, "2028-03-14"), ("WS0428", 2.75, "2028-04-25"), ("PS0830", 5.25, "2030-08-14"),
-    ("DS0632", 2.5, "2032-06-20"), ("WS1134", 2.25, "2034-11-21"),
+    ("PS1027", 5.5, "2027-10-20"), ("WS0428", 6.5, "2028-04-24"), ("PS0230", 7.75, "2030-02-14"),
+    ("DS0332", 4.5, "2032-03-17"), ("WS1134", 2.5, "2034-11-21"),
 ]
 SECOND_CURVE_BONDS = [
-    ("PS0227", 3.25, "2027-02-25"), ("PS1229", 2.25, "2029-12-10"), ("DS1131", 4.5, "2031-11-24"),
-    ("DS1033", 1.5, "2033-10-21"), ("DS0734", 5.0, "2034-07-24"),
+    ("PS0327", 3.25, "2027-03-25"), ("PS1229", 2.25, "2029-12-10"), ("DS0731", 7.0, "2031-07-24"),
+    ("PS0933", 1.5, "2033-09-21"), ("DS0734", 5.0, "2034-07-24"),
 ]
 
 
@@ -75,6 +76,12 @@ def bunds(before, after):
     return pd.DataFrame({"date": pd.to_datetime(scenarios.MARCH_2026), "y10": [before, after]})
 
 
+def smooth_curve(far, drop):
+    """A reference curve in percent for 1 to 10 years. It rises towards ``far`` and never dips."""
+    years = np.arange(1, 11)
+    return pd.Series(far - drop * np.exp(-years / 4.5), index=years)
+
+
 def first_set():
     """The real portfolio (it is public) on an invented day in 2027."""
     portfolio = data.load_portfolio()
@@ -93,7 +100,11 @@ def first_set():
         "yields_pl": yields_pl,
         "yields_de": bunds(2.61, 2.92),
         "bond_yields": [5.02, 5.89],
-        "reference": pd.Series(np.linspace(4.3, 6.9, 10), index=range(1, 11)),
+        "march_series": [
+            ["WS0428", "WS0429", "PS0130", "DS1033"],
+            ["WS0428", "WS0429", "PS0130", "PS1031", "DS1033"],
+        ],
+        "reference": smooth_curve(6.81, 3.5),
         "wig20": wig20,
     }
 
@@ -102,20 +113,21 @@ def second_set():
     """Another portfolio, another day, a shorter curve and a history that starts a year later."""
     portfolio = bonds(SECOND_PORTFOLIO).assign(quantity=40)
     table = pd.concat([portfolio, bonds(SECOND_CURVE_BONDS)])
-    yields_pl, wig20 = markets("2022-01-03", "2026-09-03", 9, {2023: 0.7, 2025: 0.6}, 0.035)
+    yields_pl, wig20 = markets("2022-01-03", "2026-04-22", 16, {2023: 0.7, 2025: 0.6}, 0.035)
     return {
         "portfolio": portfolio,
         "quotes": quotes(
-            table, ([0.4, 1, 2, 4, 6, 9], [0.023, 0.026, 0.031, 0.036, 0.040, 0.044]),
-            "2026-09-03", "2026-09-07", 0.7,
+            table, ([0.4, 1, 2, 4, 6, 9], [0.053, 0.056, 0.0595, 0.0648, 0.0663, 0.0697]),
+            "2026-04-22", "2026-04-24", 0.7,
         ),
         "new_quotes": quotes(
-            table, ([0.4, 1, 2, 4, 6, 9], [0.022, 0.024, 0.028, 0.033, 0.038, 0.043]),
-            "2026-10-01", "2026-10-05", 0.7,
+            table, ([0.4, 1, 2, 4, 6, 9], [0.052, 0.0545, 0.0585, 0.0648, 0.0666, 0.0695]),
+            "2026-05-14", "2026-05-18", 0.7,
         ),
         "yields_pl": yields_pl,
         "yields_de": bunds(2.48, 2.71),
         "bond_yields": [4.96, 5.68],
-        "reference": pd.Series(np.linspace(3.0, 4.6, 10), index=range(1, 11)),
+        "march_series": [["PS1027", "WS0428", "PS0230"], ["PS1027", "WS0428"]],
+        "reference": smooth_curve(7.16, 1.9),
         "wig20": wig20,
     }

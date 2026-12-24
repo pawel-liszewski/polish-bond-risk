@@ -246,6 +246,18 @@ def zero_result_shift(portfolio, quotes, spot_curve):
     return 100 * brentq(result, 0, BREAK_EVEN_LIMIT, xtol=1e-12)
 
 
+def roll_down_room(roll_down, value, modified_after):
+    """Rise in yields that takes back exactly what roll-down gave, as a fraction.
+
+    R / V = D_mod * dy,  so  dy = R / (V * D_mod)
+
+    R: roll-down for an unchanged curve in PLN, V: value of the portfolio today in PLN, D_mod:
+    modified duration after a year. This is ``break_even`` with roll-down in place of the yield.
+    It is most of the distance between the break-even and ``zero_result_shift``.
+    """
+    return break_even(roll_down / value, modified_after)
+
+
 def grid_table(portfolio, quotes, spot_curve):
     """One-year result of the portfolio for all shifts of ``scenarios.GRID``, one row per shift."""
     positions = return_table(portfolio, quotes, spot_curve, scenarios.GRID)

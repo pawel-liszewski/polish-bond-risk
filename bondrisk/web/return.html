@@ -1,0 +1,62 @@
+<section class="field pad">
+<div class="wrap headline">
+<h1 class="h1 hr">If yields <span class="box" data-show="year_move">$year_move</span>, I <span data-show="year_outcome">$year_outcome</span>.</h1>
+<p class="sub">That’s after holding the bonds for a year. Each bar is the result for a different move of the whole curve, and the move happens on the last day.</p>
+</div>
+<div class="wrap"><div class="chart year-bars">
+$year_bars
+<div class="slide marker" aria-hidden="true"></div>
+<div class="slide result"><strong data-show="year_total">$year_total</strong><br><span>at <span data-show="wide_shift">$wide_shift</span></span></div>
+</div></div>
+</section>
+
+<section class="ground pad">
+<div class="wrap control"><label for="shift4">How far the curve moves by the end of the year, in percentage points</label>
+<input class="shift s2" id="shift4" type="range" min="-12" max="12" step="1" value="$start" autocomplete="off" data-says="wide_shift" aria-valuetext="$wide_shift">
+<div class="ticks" aria-hidden="true"><span style="left: 0%">−3</span><span style="left: 16.67%">−2</span><span style="left: 33.33%">−1</span><span style="left: 50%">0</span><span style="left: 66.67%">+1</span><span style="left: 83.33%">+2</span><span style="left: 100%">+3</span></div></div>
+<div class="wrap kpis">
+<div><div class="kn"><button type="button" class="tb" data-term="coupon">Coupons</button></div><div class="kv">+$year_coupons</div><div class="kt">Paid in cash, whatever happens to yields.</div></div>
+<div><div class="kn"><button type="button" class="tb" data-term="par">Pull to par</button></div><div class="kv">+$pull_to_par</div><div class="kt">Prices drift to PLN $face.</div></div>
+<div><div class="kn"><button type="button" class="tb" data-term="roll">Roll-down</button></div><div class="kv">+$roll_down</div><div class="kt">A shorter bond gets a lower yield.</div></div>
+<div><div class="kn"><button type="button" class="tb" data-term="dmod">Change in yields</button></div><div class="kv" data-show="year_change">$year_change</div><div class="kt">The only part that depends on the slider.</div></div>
+</div>
+</section>
+
+<main class="pad"><div class="wrap grid">
+<div class="col">
+<div class="o1">
+<h2 class="h2">The longest bond has the thinnest cushion</h2>
+<p class="lead">$longest pays the highest yield, $longest_yield%, but its <button type="button" class="tb" data-term="be">break-even</button> is only $longest_cushion pp. Once the yield is up by that much, a whole year of income is gone.</p>
+<div class="scroll"><table class="t" style="min-width: 680px">
+<thead><tr>
+<th scope="col" style="width: 14%">Bond</th>
+<th scope="col" style="width: 15%" data-term="ytm"><button type="button" class="tb" data-term="ytm">Yield today</button></th>
+<th scope="col" class="hp" style="width: 17%" data-term="dmod"><button type="button" class="tb" data-term="dmod">Duration after a year</button></th>
+<th scope="col" class="hp" style="width: 18%">Quick formula</th>
+<th scope="col" style="width: 36%" data-term="be"><button type="button" class="tb" data-term="be">Break-even, repriced</button></th>
+</tr></thead>
+<tbody>
+$break_even_rows
+</tbody>
+<tfoot><tr>
+<th scope="row">Portfolio</th>
+<td>$average_yield%</td><td class="hp">$duration_after</td><td class="hp">$quick_break_even pp</td><td>$break_even pp</td>
+</tr></tfoot></table></div>
+<p class="cap under">The bar for $shortest is cut. After a year it has only $months_left months left, so its break-even means little.</p>
+</div>
+
+<div class="o3">
+<div class="panel"><h2 class="h2">Without a move in yields I earn $return_pct%</h2>
+<p class="lead">That’s PLN $year_result from three sources. Most of it is coupons.</p>
+$source_bar
+<div class="cap right"><button type="button" class="tb" data-term="par">pull to par</button> $pull_to_par and <button type="button" class="tb" data-term="roll">roll-down</button> $roll_down</div></div>
+<div class="panel"><h2 class="h2">Why the chart crosses zero at $zero_shift pp and not at $break_even</h2>
+<p class="lead">The break-even of $break_even pp counts from each bond’s own yield today. In the chart the whole curve moves. After a year every bond is shorter and rolls down to a lower yield, which gives me about $roll_down_room pp more room.</p></div>
+<div class="notes">
+<div><h3 class="h3">How to read it</h3><p>Blue bars are gains, red ones are losses, and the black one is where the slider stands. Even at +2 pp I’d still earn PLN $result_at_2.</p></div>
+<div><h3 class="h3">What it doesn’t tell you</h3><p>I leave coupons in cash, so I skip a little interest on them. I also ignore tax and trading costs, and I don’t say which move is likely.</p></div>
+</div>
+<p class="next"><button type="button" class="btn" data-tab="risk">Next: risk</button></p>
+</div>
+</div>
+</div></main>

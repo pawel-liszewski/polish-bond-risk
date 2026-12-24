@@ -34,6 +34,11 @@ def single_years(table):
     return table[table.index.str.fullmatch(r"\d{4}")]
 
 
+def html_of(built, tab):
+    """The part of the file with one tab."""
+    return built.html.split(f'id="tab-{tab}"')[1].split('<div class="page"')[0]
+
+
 # --- No result is typed by hand ------------------------------------------------------------------
 
 # Everything on the page that has a number and is not a result. A new sentence with a number typed
@@ -42,14 +47,16 @@ CONSTANT_PHRASES = [
     # names and units
     "DV01", "WIG20", "10-year", "March 2026", "1 pp", "1 bp", "0.01 pp", "0.0001", "1,000",
     "100 basis points", "one basis point", "One hundredth", "between two lines",
-    # the first position of the slider
-    "by 1 percentage point", "+1.00 pp",
+    # the first position of the slider, its ends and whole steps
+    "by 1 percentage point", "+1.00 pp", "2 pp", "3 pp", "from −3 to +3 percentage points",
     # the curve starts with one year, and every second year is marked
-    "loans of 1 to", "1 year", "3 years", "5 years", "7 years", "from 2 to",
+    "loans of 1 to", "payment after 1 to", "for one year to", "than for one", "one-year",
+    "1 year", "3 years", "5 years", "7 years", "from 2 to",
     # settings of the model
     "VaR 95%", "95 out of 100", "95 lose less than", "100 months", "100 simulated months",
     "other five months", "worst five months", "past 250 days", "× 13 / 251", "ten worst weeks",
-    "52 weeks", "between −0.28 and +0.28", "from −0.28 to +0.28",
+    "52 weeks", "between −0.28 and +0.28", "from −0.28 to +0.28", "limit at 5",
+    "from 27 February to 31 March",
     # formulas and definitions
     "(1 + ", "s1", "s2", "+1 means two things", "−1 always the opposite way", "differ by 1 ",
     "Two ways to lend for two years", "for two years", "Two years at", "one year at",
@@ -58,12 +65,21 @@ CONSTANT_PHRASES = [
     # "one" that does not count anything
     "The one yearly rate", "What one", "from one bond", "one bond at a time", "adds one rate",
     "adds one point", "is one payment", "so one in", "the last one", "independent one",
+    "one for each separate year", "one by one", "only one end", "each one is", "the black one",
+    # words of the sentences on Portfolio, Scenarios and One-year return
+    "two longest bonds", "The two bars", "three sources", "Once the yield", "crosses zero",
+    "zero at about",
 ]
 # Labels that are constant as a whole
-CONSTANT_LABELS = {"0", "1", "+1", "−1", "−2−10+1+2", "now5 years10", "100%", "5 lose more"}
+CONSTANT_LABELS = {
+    "0", "1", "+1", "−1", "−2−10+1+2", "−3−2−10+1+2+3", "now5 years10", "100%", "5 lose more",
+    "2", "4", "6", "One year",  # years on the axis of the curve and the first number under it
+}
 
+NO_MORE_DIGITS = r"(?![.,]?\d)"  # "1,000" is constant, but in 1,000.72 it is a part of a price
 CONSTANT = re.compile("|".join(
-    rf"(?<![\d.,]){re.escape(phrase)}" for phrase in sorted(CONSTANT_PHRASES, key=len, reverse=True)
+    r"(?<![\d.,])" + re.escape(phrase) + (NO_MORE_DIGITS if phrase[-1].isdigit() else "")
+    for phrase in sorted(CONSTANT_PHRASES, key=len, reverse=True)
 ))
 
 
@@ -115,6 +131,10 @@ SOURCES = {
     "term-spread": "spread", "term-par": "pricing", "term-roll": "curve_yearly returns",
     "term-ret": "returns", "term-be": "break_even pricing", "term-var": "var", "term-es": "var",
     "term-bt": "backtest_years var", "term-rho": "equity_correlation", "term-pl": "explain",
+    "tab-portfolio": "payments_yearly pricing risk break_even",
+    "tab-curve": "curve_yearly discounted summary",
+    "tab-scenarios": "scenarios scenarios_grid spread risk summary",
+    "tab-return": "returns returns_grid break_even summary",
     "hm": "scenarios_grid", "bars": "scenarios_grid pricing risk", "hill": "curve_yearly",
     "strip": "scenarios_grid", "t": "risk pricing scenarios_grid", "o1": "risk",
     "pair": "scenarios spread equity_correlation", "checks": "summary backtest_years explain",
@@ -164,6 +184,25 @@ def worked_out(built):
     known |= {f"{-5 * (worst // 5000):.0f}", f"{abs(5 - 5 * (month['var'] // 5000)):.0f}"}
     share = abs(tables["explain"].at["unexplained / actual result", "amount"])
     known.add(f"{np.floor(share) + 1:.0f}")
+
+    # Portfolio: payments added up, coupons, dates and shares
+    paid = tables["payments_yearly"]
+    known |= {f"{total:,.0f}" for total in paid.sum()}
+    known |= {f"{total / 1000:.0f}" for total in paid["total"]}
+    known |= {f"{coupon:.2f}" for coupon in bonds["coupon_pct"]}
+    known |= {text for day in bonds["maturity"] for text in (str(day.day), str(day.year))}
+    known |= {str(year)[2:] for year in paid.index}
+    shares = tables["risk"].loc[bonds.index]
+    known |= {f"{round(2 * share) / 2:g}" for share in shares["value_share_pct"]}
+    known.add(f"{shares['dv01_share_pct'].iloc[-2:].sum():.0f}")
+
+    # Scenarios: errors of the quick formula, One-year return: months left to the shortest bond
+    whole = tables["scenarios_grid"].xs(WHOLE, level="series").loc[-2:2]
+    error = (whole["from_duration"] + whole["from_convexity"] - whole["change"]).abs().max()
+    known.add(f"{10 * np.ceil(error / 10):.0f}")
+    steeper, flatter = tables["scenarios"]["error"].abs()[["bear steepening", "bear flattening"]]
+    known.add(f"{float(f'{(steeper + flatter) / 2:.1e}'):,.0f}")
+    known.add(f"{12 * (tables['pricing'].at[bonds.index[0], 'years_to_maturity'] - 1):.0f}")
 
     # counts
     weeks = tables["equity_worst"]["portfolio_pct"]
@@ -239,10 +278,12 @@ def test_sentences_on_overview(built):
 
 
 def test_descriptions_for_screen_readers(built):
-    """The same numbers as on the hill (every second year) and above the bars."""
+    """The same numbers as on the hill (every second year), above the bars and at whole steps."""
     rates = built.tables["curve_yearly"]["spot_pct"].iloc[::2]
     correlation = single_years(built.tables["equity_correlation"])["correlation"]
     band = built.tables["equity_correlation"].at["last 52 weeks", "band"]
+    results = built.tables["returns_grid"]["result"]
+    moves = zip(["−3 pp", "−2 pp", "−1 pp", "no move", "+1 pp", "+2 pp", "+3 pp"], range(-3, 4))
     spoken = [text for names, text in built.page.texts if "sr" in names]
     assert spoken == [
         "The curve today: " + ", ".join(
@@ -251,6 +292,9 @@ def test_descriptions_for_screen_readers(built):
         "Correlation by year: " + ", ".join(
             f"{year} {words.show(rho, '+.2f')}" for year, rho in correlation.items()
         ) + f". The grey band runs from −{band:.2f} to +{band:.2f}.",
+        "Result after a year by the move of the curve: " + ", ".join(
+            f"{move} {words.show(results[shift], '+,.0f')}" for move, shift in moves
+        ) + ".",
     ]
 
 
@@ -379,12 +423,13 @@ def test_table_of_bonds(built):
             f"{bond['convexity']:.1f}", f"{bond['position_dv01']:,.1f}",
             f"{bond['dv01_share_pct']:.1f}%", f"−{-results[series]:,.0f}",
         ]
-    assert [text for names, text in built.page.texts if "tbody" in names] == expected
-    marked = ["longest" in names for names, _ in built.page.texts if "tbody" in names]
+    table = [text for text in built.page.texts if "tab-overview" in text[0]]
+    assert [text for names, text in table if "tbody" in names] == expected
+    marked = ["longest" in names for names, _ in table if "tbody" in names]
     assert marked == [False] * (len(expected) - 9) + [True] * 9  # only the last row
 
     whole = risk.loc[WHOLE]
-    assert [text for names, text in built.page.texts if "tfoot" in names][2:] == [
+    assert [text for names, text in table if "tfoot" in names][2:] == [
         f"{whole['modified_duration']:.2f}", f"{whole['convexity']:.1f}",
         f"{whole['position_dv01']:,.1f}", "100%", f"−{-results[WHOLE]:,.0f}",
     ]
@@ -393,7 +438,7 @@ def test_table_of_bonds(built):
 def test_sizes_on_overview(built):
     """Points of the hill, circles of the payments and bars with the share of the risk."""
     def sizes(pattern):
-        return [float(size) for size in re.findall(pattern, built.html)]
+        return [float(size) for size in re.findall(pattern, html_of(built, "overview"))]
 
     rates, bonds = built.tables["curve_yearly"]["spot_pct"], by_maturity(built).index
     scale = 216.8 / (rates.max() + 2)  # room for the highest rate two percentage points higher
@@ -476,16 +521,17 @@ def test_labels_of_the_drawings(built):
 # --- The slider ----------------------------------------------------------------------------------
 
 
-def test_slider_agrees_with_the_files_and_adds_up(built):
+def number(text):
+    return float(text.replace("−", "-").replace(",", "").rstrip("% p"))
+
+
+def test_overview_follows_the_slider_up_to_two_percentage_points(built):
+    """All texts and bars of Overview. Beyond 2 pp it stays at its last position."""
     grid, rates = built.tables["scenarios_grid"], built.tables["curve_yearly"]["spot_pct"]
     longest_bar = grid.loc[-2:2].drop(index=WHOLE, level="series")["change"].abs().max()
-
-    def number(text):
-        return float(text.replace("−", "-").replace(",", "").rstrip("% p"))
-
-    assert list(built.page.steps) == list(range(-8, 9))
+    assert list(built.page.steps) == list(range(-12, 13))
     for position, step in built.page.steps.items():
-        shift, shown = position / 4, step["texts"]
+        shift, shown = np.clip(position / 4, -2, 2), step["texts"]
         rows = grid.loc[shift]
         assert number(shown["shift"]) == shift
         assert number(shown["total"]) == round(rows.at[WHOLE, "change"])
@@ -501,17 +547,48 @@ def test_slider_agrees_with_the_files_and_adds_up(built):
             assert number(shown[f"hill_{year}"]) == pytest.approx(rates[year] + shift)
 
 
+def test_scenarios_and_one_year_return_follow_the_slider(built):
+    """All 25 positions of the slider, from -3 to +3 pp, with every sentence written once more."""
+    whole = built.tables["scenarios_grid"].xs(WHOLE, level="series")
+    year = built.tables["returns_grid"]
+    for position, step in built.page.steps.items():
+        shift, shown = position / 4, step["texts"]
+        change, result = whole.loc[shift], year.at[shift, "result"]
+        assert number(shown["wide_shift"]) == shift
+        assert number(shown["wide_total"]) == round(change["change"])
+        assert number(shown["wide_by_duration"]) == round(change["from_duration"])
+        rest = round(change["change"]) - round(change["from_duration"])
+        assert shown["wide_rest"] == ("0" if shift == 0 else f"+{rest:,}")  # it always helps me
+        assert number(shown["wide_pct"]) == pytest.approx(change["change_pct"], abs=0.00501)
+        assert number(shown["year_total"]) == round(result)
+        assert number(shown["year_change"]) == round(year.at[shift, "yield_change"])
+
+        moved = "points" if abs(shift) != 1 else "point"
+        way = "rise" if shift > 0 else "fall"
+        sentence = f"{way} by {abs(shift):g} percentage {moved}" if shift else "don’t move"
+        assert shown["year_move"] == sentence
+        earned = "lose" if result < 0 else "still earn" if shift > 0 else "earn"
+        assert shown["year_outcome"] == f"{earned} PLN\u00a0{abs(result):,.0f}"
+
+
 def test_page_opens_on_plus_one_percentage_point(built):
     step = built.page.steps[4]
     for name, text in re.findall(r'data-show="([^"]+)">([^<]*)<', built.html):
         assert text == step["texts"][name], name
     for name, width in re.findall(r'data-bar="([^"]+)" style="width: ([^"]+)"', built.html):
         assert width == step["widths"][name], name
-    assert f'data-tone="{step["tone"]}" style="--lift: {step["lift"]}"' in built.html
+    places = "; ".join(f"{name}: {place}" for name, place in step["places"].items())
+    assert f'data-tone="{step["tone"]}" style="{places}"' in built.html
+    now = [attributes["data-at"] for _, attributes, _ in built.page.elements
+           if "now" in attributes.get("class", "").split()]
+    assert now == ["4"]  # the black bar on One-year return
+
     sliders = [attributes for tag, attributes, _ in built.page.elements if tag == "input"]
-    assert [slider["value"] for slider in sliders] == ["4", "4"]
+    assert [slider["value"] for slider in sliders] == ["4"] * 4
+    ends = [(slider["min"], slider["max"]) for slider in sliders]
+    assert ends == [("-8", "8"), ("-8", "8"), ("-12", "12"), ("-12", "12")]
     # Without this the Back button brings back the old position of the slider, but not its numbers.
-    assert [slider["autocomplete"] for slider in sliders] == ["off", "off"]
+    assert [slider["autocomplete"] for slider in sliders] == ["off"] * 4
 
 
 # --- From the input files to the page ------------------------------------------------------------
@@ -523,6 +600,7 @@ def test_all_gaps_are_filled(first):
         gaps |= set(Template(path.read_text(encoding="utf-8")).get_identifiers())
     ready = texts.cell_texts(first.tables, first.portfolio)
     ready |= texts.other_texts(first.tables, first.portfolio)
+    ready |= texts.tab_texts(first.tables, first.portfolio)
     assert ready.keys() <= gaps  # no text is prepared without a place on the page
     assert "$" not in "".join(first.page.sentences())
     with pytest.raises(KeyError, match="title"):
@@ -536,5 +614,5 @@ def test_command_calculates_everything_again(first, tmp_path, monkeypatch, capsy
         (tmp_path / name).write_text("old results", encoding="utf-8")
     dashboard.main()
     assert (tmp_path / "dashboard.html").read_text(encoding="utf-8") == first.html
-    assert len(list(tmp_path.glob("*.csv"))) == 28
-    assert "28 tables" in capsys.readouterr().out
+    assert len(list(tmp_path.glob("*.csv"))) == 29
+    assert "29 tables" in capsys.readouterr().out

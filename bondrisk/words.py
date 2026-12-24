@@ -47,6 +47,12 @@ def day(date, year=True):
     return f"{date.day} {date:%B %Y}" if year else f"{date.day} {date:%B}"
 
 
+def short_day(date):
+    """A date for a table: 5 Mar 2026."""
+    date = pd.Timestamp(date)
+    return f"{date.day} {date:%b %Y}"
+
+
 def period(start, end):
     """A period as 5 March to 10 April 2026. The first year is written only if it differs."""
     same_year = str(start)[:4] == str(end)[:4]

@@ -3,7 +3,7 @@
 <div>
 <h1 class="h1 hm">If Polish yields <span class="box" data-show="move">$move</span>, this portfolio <span data-show="outcome">$outcome</span>.</h1>
 <div class="slider"><label for="shift">Move the slider to change yields, in percentage points (pp)</label>
-<input class="shift s1" id="shift" type="range" min="-8" max="8" step="1" value="$start" autocomplete="off" aria-valuetext="$shift">
+<input class="shift s1" id="shift" type="range" min="-8" max="8" step="1" value="$start" autocomplete="off" data-says="shift" aria-valuetext="$shift">
 <div class="ticks" aria-hidden="true"><span style="left: 0%">−2</span><span style="left: 25%">−1</span><span style="left: 50%">0</span><span style="left: 75%">+1</span><span style="left: 100%">+2</span></div></div>
 </div>
 <div class="bars">
@@ -30,7 +30,7 @@ $hill
 <div>
 <div class="strip pad"><div class="wrap sg">
 <div><div class="sh"><label for="shift2">Change in yields</label><strong><span data-show="shift">$shift</span><span class="pb tone" data-show="total">$total</span></strong></div>
-<input class="shift s3" id="shift2" type="range" min="-8" max="8" step="1" value="$start" autocomplete="off" aria-valuetext="$shift"></div>
+<input class="shift s3" id="shift2" type="range" min="-8" max="8" step="1" value="$start" autocomplete="off" data-says="shift" aria-valuetext="$shift"></div>
 <div class="eq"><div><button type="button" class="tb" data-term="dmod">Duration</button> alone<strong data-show="by_duration">$by_duration</strong></div><strong>+</strong><div><button type="button" class="tb" data-term="conv">Convexity</button> and the rest<strong data-show="rest">$rest</strong></div><strong>=</strong><div>Repriced in full, PLN<strong class="tone" data-show="total">$total</strong></div></div>
 </div></div>
 

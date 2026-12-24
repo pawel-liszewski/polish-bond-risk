@@ -67,6 +67,7 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid 
 .shift::-webkit-slider-thumb { -webkit-appearance: none; width: 32px; height: 32px; margin-top: -14px; border-radius: 50%; background: var(--th); border: 4px solid var(--ri); box-shadow: 0 0 0 var(--ou, 0) var(--oc, var(--th)); }
 .shift::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; background: var(--th); border: 4px solid var(--ri); box-shadow: 0 0 0 var(--ou, 0) var(--oc, var(--th)); }
 .s1 { --tr: #17181c; --th: #17181c; --ri: #ffffff; }
+.s2 { --tr: #8b8d95; --th: #ffd447; --ri: #17181c; --ou: 2px; }
 .s3 { --tr: var(--strong); --th: #ffd447; --ri: var(--bg); --ou: 2px; --oc: var(--main); height: 36px; }
 
 /* --- The frame of every tab ------------------------------------------------------------------------ */
@@ -170,7 +171,7 @@ footer a { font-weight: 600; text-underline-offset: 4px; white-space: nowrap; }
 .hill > div { position: absolute; top: 0; bottom: 0; left: max(20px, 5vw, calc(50% - 620px)); right: max(20px, 5vw, calc(50% - 620px)); }
 .hill svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
 .hill p { position: absolute; top: 4px; left: 0; right: 0; margin: 0; font-size: 15px; line-height: 1.35; }
-.hill .dot { position: absolute; width: 9px; height: 9px; margin: -8px 0 0 -8px; border: 3.5px solid #17181c; border-radius: 50%; background: #ffffff; }
+.hill .dot, .peak .dot { position: absolute; width: 9px; height: 9px; margin: -8px 0 0 -8px; border: 3.5px solid #17181c; border-radius: 50%; background: #ffffff; }
 .hill .rate { position: absolute; bottom: 14px; transform: translateX(-50%); text-align: center; font-size: 14px; line-height: 1.25; white-space: nowrap; color: #c9cbd1; }
 .hill .rate.first { transform: translateX(-4px); text-align: left; }
 .hill .rate.last { transform: translateX(-100%); text-align: right; }
@@ -216,7 +217,7 @@ footer a { font-weight: 600; text-underline-offset: 4px; white-space: nowrap; }
 .split { display: flex; gap: 3px; margin-top: 8px; }
 .split > div { box-sizing: border-box; min-width: 0; }
 .split.big { height: 84px; margin-top: 16px; font-size: 30px; font-weight: 700; line-height: 1; }
-.split.big > div { padding: 12px 14px; border-radius: 3px 0 0 3px; background: var(--quiet); color: var(--qi); }
+.split.big > div { padding: 12px 0; text-indent: 14px; border-radius: 3px 0 0 3px; background: var(--quiet); color: var(--qi); }
 .split.big > div + div { border-radius: 0 3px 3px 0; background: var(--accent); color: var(--on); }
 
 .rho { position: relative; display: flex; height: 176px; margin-top: 14px; font-variant-numeric: tabular-nums; }
@@ -228,6 +229,112 @@ footer a { font-weight: 600; text-underline-offset: 4px; white-space: nowrap; }
 .rho span { position: absolute; left: 0; right: 0; text-align: center; font-size: 14.5px; font-weight: 600; line-height: 18px; }
 .years { display: flex; margin-top: 4px; text-align: center; }
 .years div { flex: 1 1 0; }
+
+/* --- The other tabs: headline, notes and texts under the charts -------------------------------------------- */
+
+.headline { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 20px 72px; align-items: end; padding-top: clamp(34px, 4.2vw, 58px); }
+.headline .h1 { text-wrap: balance; }
+.headline .hr { min-height: 3.5em; text-wrap: wrap; } /* the slider changes its length, as in .hm */
+.sub { margin: 0; font-size: 18px; line-height: 1.5; }
+.h3 { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.4; }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 22px 52px; margin-top: 38px; padding-top: 26px; border-top: 1px solid var(--strong); }
+.notes p { margin: 6px 0 0; font-size: 16px; color: var(--muted); }
+.phone { display: none; } /* a shorter text, shown only on phones */
+
+/* --- Portfolio: payments by year and two bars with shares --------------------------------------------------- */
+
+/* Every year is a column that stands on the black strip: the amount, white coupons, black principal. */
+.yearly { display: flex; gap: clamp(4px, 1.1vw, 16px); height: 262px; margin-top: 26px; }
+.yearly > div { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; text-align: center; line-height: 20px; }
+.yearly .paid { margin: 0 -4px 4px; font-size: clamp(13px, 1.2vw, 16px); font-weight: 700; font-variant-numeric: tabular-nums; }
+.yearly .coupons { flex: none; box-sizing: border-box; border: 2px solid var(--on); border-bottom: 0; background: #ffffff; }
+.yearly .principal { flex: none; overflow: hidden; background: var(--on); color: #ffffff; font-size: 14.5px; font-weight: 600; }
+.yearly .principal span { display: block; padding-top: 12px; }
+.year-names { display: flex; gap: clamp(4px, 1.1vw, 16px); padding-top: 10px; font-size: 15px; text-align: center; font-variant-numeric: tabular-nums; }
+.year-names div { flex: 1 1 0; min-width: 0; }
+.about { padding-top: 10px; font-size: 15px; color: #c9cbd1; }
+
+.above { margin-top: 20px; padding-bottom: 6px; }
+.shares + .above { margin-top: 16px; }
+.shares { display: flex; gap: 3px; height: 58px; }
+.shares > div { min-width: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 3px; background: var(--quiet); color: var(--qi); font-size: clamp(13px, 1.1vw, 15.5px); font-weight: 600; line-height: 1.3; white-space: nowrap; }
+.shares > :last-child { background: var(--accent); color: var(--on); font-weight: 700; }
+.shares .name { font-size: 13.5px; font-weight: 500; }
+
+/* --- Yield curve: the hill with white steps behind it ---------------------------------------------------------- */
+
+.peak { position: relative; height: 336px; margin-top: 22px; }
+.peak svg, .changes svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
+.peak .spot, .peak .forward { position: absolute; line-height: 20px; font-variant-numeric: tabular-nums; }
+.peak .spot { transform: translateX(-50%); font-size: 16px; font-weight: 700; color: #ffffff; }
+.peak .forward { text-align: center; font-size: 15px; font-weight: 600; }
+.hill-years { position: relative; height: 34px; font-size: 15px; white-space: nowrap; }
+.hill-years div { position: absolute; top: 6px; transform: translateX(-50%); }
+.peak .last, .hill-years .last { transform: translateX(-100%); }
+#tab-curve tbody th { white-space: nowrap; }
+#tab-curve .with-bar { padding-left: 24px; }
+#tab-curve .bc > :last-child { min-width: 64px; }
+
+.stages { margin: 18px 0 0; padding: 0; list-style: none; counter-reset: stage; }
+.stages li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
+.stages li::before { counter-increment: stage; content: counter(stage); font-family: Archivo, sans-serif; font-size: 27px; font-weight: 700; line-height: 1.1; }
+
+/* --- Scenarios and One-year return: charts with the slider under them -------------------------------------- */
+
+/* The chart has the margins of the slider, so the marker stands exactly over the knob. The script
+   changes --at, --pull, --dot, --box, --stem and --zero, which are explained in tabs.py. */
+.chart { position: relative; margin: 26px 16px 0; }
+.chart > .marker, .chart > .marker-dot, .chart > .result { position: absolute; left: var(--at); }
+.marker { top: 0; bottom: 0; margin-left: -1px; border-left: 2px solid var(--on); }
+.marker-dot { top: var(--dot); width: 11px; height: 11px; margin: -9px 0 0 -9px; border: 3.5px solid var(--on); border-radius: 50%; background: #ffffff; }
+.result { top: var(--box); transform: translateX(var(--pull)); padding: 6px 12px 7px; background: #ffffff; line-height: 1.25; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.result strong { font-size: 21px; }
+.result span { font-size: 14px; }
+.slide { transition: left 0.2s ease-out, top 0.2s ease-out, transform 0.2s ease-out; }
+.control { padding-top: 12px; }
+.control label { display: block; margin: 0 16px 2px; font-size: 16px; font-weight: 600; }
+
+.changes { height: 330px; }
+.gain-label, .loss-label { position: absolute; font-size: 15px; font-weight: 700; line-height: 22px; color: #ffffff; }
+.gain-label { left: 14px; }
+.loss-label { right: 14px; }
+.duration-label { position: absolute; left: 4px; font-size: 15px; line-height: 1.4; }
+
+#tab-scenarios .with-bar { padding-left: 0; }
+#tab-scenarios .bc > :last-child { min-width: 60px; }
+#tab-scenarios .bc > :first-child div, #tab-return .bc > :first-child div { height: 12px; }
+.bc.gain > :first-child div { background: var(--gain); }
+.bc.loss > :first-child div { background: var(--loss); }
+.t .what { text-align: left; }
+.t td.what { font-size: 14.5px; line-height: 1.35; color: var(--muted); }
+.mark { padding: 1px 5px; border-radius: 2px; background: var(--accent); color: var(--on); font-weight: 700; }
+.move p { margin: 4px 0 0; }
+.move svg { display: block; width: 100%; height: 130px; margin-top: 12px; border-bottom: 1px solid var(--strong); overflow: visible; }
+.ends { display: flex; justify-content: space-between; margin-top: 5px; }
+#tab-scenarios .split.big { height: 96px; font-size: 34px; }
+
+.year-bars { height: 358px; }
+.year-bars > .marker { top: 40px; bottom: auto; height: var(--stem); }
+.year-bars > .result { top: 0; }
+.year-bars [data-at] { position: absolute; width: 3.3%; margin-left: -1.65%; }
+.year-bars .earned { background: var(--gain); }
+.year-bars .lost { background: var(--loss); }
+.year-bars .now { background: var(--on); }
+.ground-line { position: absolute; left: calc(-1.65% - 4px); right: calc(-1.65% - 4px); border-top: 2px solid var(--on); }
+.zero-line, .zero-label { position: absolute; opacity: var(--zero); }
+.zero-line { height: 62px; border-left: 2px dotted var(--on); }
+.zero-label { transform: translateX(-50%); font-size: 15px; line-height: 1.35; white-space: nowrap; }
+
+#tab-return .with-bar { padding-left: 18px; }
+#tab-return .bc { gap: 10px; }
+#tab-return .bc > :last-child { min-width: 62px; }
+/* The gap in the bar says that it is longer than the table. */
+.bc.cut > :first-child div { background: linear-gradient(90deg, var(--quiet) 88%, transparent 88% 91%, var(--quiet) 91%); }
+.sources { display: flex; gap: 3px; height: 62px; margin-top: 20px; }
+.sources div { min-width: 0; background: var(--quiet); }
+.sources > :first-child { display: flex; align-items: center; border-radius: 3px 0 0 3px; background: var(--accent); color: var(--on); font-size: 16px; font-weight: 700; text-indent: 16px; }
+.sources > :last-child { border-radius: 0 3px 3px 0; background: var(--ink); }
+.right { margin-top: 8px; text-align: right; }
 
 /* --- Smaller screens ---------------------------------------------------------------------------------------- */
 
@@ -241,6 +348,7 @@ footer a { font-weight: 600; text-underline-offset: 4px; white-space: nowrap; }
   .o3 > .panel:first-child { margin-top: 0; }
 }
 @media (max-width: 760px) {
+  .headline { grid-template-columns: minmax(0, 1fr); }
   .nav { order: 3; flex-basis: 100%; margin: 0 -11px; }
   .tab { padding-top: 10px; padding-bottom: 13px; }
   .bar { min-height: 60px; }
@@ -258,10 +366,13 @@ footer a { font-weight: 600; text-underline-offset: 4px; white-space: nowrap; }
   .t thead th { width: auto !important; }
   .pay { min-width: 78px; }
   .bars h2 { min-height: 2.7em; }
+  .phone { display: inline; }
+  .yearly .paid { font-size: 12px; letter-spacing: -0.02em; }
 }
 @media (max-width: 380px) {
   .hm { min-height: 5.85em; }
+  .headline .hr { min-height: 4.7em; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .grow, .lift { transition: none; }
+  .grow, .lift, .slide { transition: none; }
 }

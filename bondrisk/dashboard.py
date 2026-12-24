@@ -3,8 +3,8 @@
 1. ``calculate`` runs all modules, so old results never get on the page.
 2. ``save`` writes every table to a CSV file in ``output/``.
 3. ``read`` takes back only the columns listed in ``PAGE_TABLES``.
-4. ``build`` fills the templates from ``web/`` with texts from ``texts.py`` and charts from
-   ``charts.py``.
+4. ``build`` fills the templates from ``web/`` with texts from ``texts.py`` and with charts from
+   ``charts.py`` (Overview and the panel) and ``tabs.py`` (the other tabs).
 
 The page is one file without calculations. Its script only switches between texts prepared here.
 """
@@ -17,9 +17,10 @@ from string import Template
 import pandas as pd
 
 from bondrisk import (
-    charts, curve, data, equity, explain, pricing, returns, risk, scenarios, summary, texts, var,
+    charts, curve, data, equity, explain, pricing, returns, risk, scenarios, summary, tabs, texts,
+    var,
 )
-from bondrisk.words import show
+from bondrisk.words import day, short_day, show
 
 WEB = Path(__file__).resolve().parent / "web"
 
@@ -44,6 +45,7 @@ PAGE_TABLES = {
         ["years_to_maturity", "clean_price", "accrued_interest", "dirty_price", "ytm_pct"],
     ),
     "payments": ([], ["series", "date", "years", "coupon", "principal", "present_value"]),
+    "payments_yearly": (["year"], ["coupon", "principal", "total"]),
     "price_paths": ([], ["series", "line", "x", "price"]),
     "risk": (
         ["series"],
@@ -56,12 +58,17 @@ PAGE_TABLES = {
          "short_maturity"],
     ),
     "curve_yearly": (["years"], ["spot_pct", "forward_pct"]),
+    "discounted": (["years"], ["present_value"]),
     "scenarios_grid": (
         ["shift_pp", "series"], ["change", "change_pct", "from_duration", "from_convexity"],
     ),
-    "scenarios": (["scenario"], ["change", "change_pct"]),
+    "scenarios": (["scenario"], ["change", "change_pct", "estimate", "error"]),
     "spread": (["polish_yield"], ["polish_change_bp", "bund_change_bp", "spread_change_bp"]),
-    "returns": (["scenario"], ["value", "coupon", "pull_to_par", "roll_down", "result_pct"]),
+    "returns": (
+        ["scenario"], ["value", "coupon", "pull_to_par", "roll_down", "result", "result_pct"],
+    ),
+    "returns_bonds": (["scenario", "series"], ["roll_down"]),
+    "returns_grid": (["shift_pp"], ["yield_change", "result"]),
     "var": (["version", "level_pct"], ["windows", "worst", "var", "es", "var_pct"]),
     "var_results": ([], ["result"]),
     "backtest_years": (["version", "period"], ["days", "exceedances", "expected"]),
@@ -89,12 +96,16 @@ def load_inputs():
         "bond_yields": [
             data.load_bond_yield(scenarios.SPREAD_BOND, date) for date in scenarios.MARCH_2026
         ],
+        "march_series": [data.load_quoted_series(date) for date in scenarios.MARCH_2026],
         "reference": data.load_reference_curve(quotes["quote_date"].iloc[0]),
         "wig20": data.load_wig20(),
     }
 
 
-def calculate(portfolio, quotes, new_quotes, yields_pl, yields_de, bond_yields, reference, wig20):
+def calculate(
+    portfolio, quotes, new_quotes, yields_pl, yields_de, bond_yields, march_series, reference,
+    wig20,
+):
     """Run all modules and return their tables, keyed by the name of the output file."""
     tables = {
         **pricing.report(portfolio, quotes),
@@ -106,7 +117,7 @@ def calculate(portfolio, quotes, new_quotes, yields_pl, yields_de, bond_yields, 
         **explain.report(portfolio, quotes, new_quotes, yields_pl),
         **equity.report(portfolio, quotes, wig20, yields_pl),
     }
-    return tables | summary.report(portfolio, quotes, new_quotes, yields_pl, tables)
+    return tables | summary.report(portfolio, quotes, new_quotes, yields_pl, march_series, tables)
 
 
 def save(tables, folder):
@@ -167,6 +178,157 @@ def overview_charts(tables, portfolio, step):
         "correlation_bars": charts.correlation_bars(
             list(zip(years.index, years["correlation"], years["relation"])),
             tables["equity_correlation"].at[texts.ROLLING, "band"],
+        ),
+    }
+
+
+def portfolio_charts(tables, portfolio):
+    """Charts and the table of the Portfolio tab, keyed by the names of their gaps."""
+    bonds = portfolio.sort_values("maturity")
+    held, prices = tables["risk"].loc[bonds["series"]], tables["pricing"]
+    ending = dict(zip(bonds["maturity"].dt.year, bonds["series"]))
+    paid = tables["payments_yearly"]
+
+    rows = []
+    for number, bond in enumerate(bonds.itertuples(), start=1):
+        price = prices.loc[bond.series]
+        cells = [
+            f"{show(bond.coupon_pct, '.2f')}%",
+            short_day(bond.maturity),
+            show(price["clean_price"], ",.2f"),
+            show(price["accrued_interest"], ",.2f"),
+            show(price["dirty_price"], ",.2f"),
+            f"{show(price['ytm_pct'], '.2f')}%",
+            show(held.at[bond.series, "value"], ",.0f"),
+        ]
+        rows.append(tabs.row(tabs.HOLDINGS, bond.series, cells, longest=number == len(bonds)))
+
+    return {
+        "yearly_payments": tabs.yearly_payments([
+            (year, coupons, principal, ending.get(year, ""))
+            for year, coupons, principal in zip(paid.index, paid["coupon"], paid["principal"])
+        ]),
+        "payment_years": tabs.year_names(paid.index),
+        "holding_rows": "\n".join(rows),
+        "value_shares": tabs.share_bar(
+            "Share of the value", held["value_share_pct"].to_dict(), with_names=True
+        ),
+        "risk_shares": tabs.share_bar(
+            "Share of the risk", held["dv01_share_pct"].to_dict(), with_names=False
+        ),
+    }
+
+
+def curve_charts(tables):
+    """The chart and the table of the Yield curve tab, keyed by the names of their gaps."""
+    rates, worth = tables["curve_yearly"], tables["discounted"]["present_value"]
+    last, rows = rates.index[-1], []
+    for year, rate in rates.iterrows():
+        forward = "" if year == 1 else f"{show(rate['forward_pct'], '.2f')}%"
+        amount = f"PLN {show(worth[year], ',.0f')}"
+        cells = [
+            f"{show(rate['spot_pct'], '.2f')}%", forward,
+            tabs.bar(100 * worth[year] / worth.max(), amount),
+        ]
+        name = "1 year" if year == 1 else f"{year} years"
+        rows.append(tabs.row(tabs.RATES, name, cells, longest=year == last))
+    return {
+        "curve_hill": tabs.curve_hill(
+            rates["spot_pct"].to_dict(), rates["forward_pct"].dropna().to_dict()
+        ),
+        "curve_years": tabs.curve_years(last),
+        "rate_rows": "\n".join(rows),
+    }
+
+
+# How the scenarios are called on the page, and what moves in them
+MOVES = {
+    "parallel -2 pp": ("Curve down 2 pp", "Every rate falls by 2 pp"),
+    "parallel -1 pp": ("Curve down 1 pp", "Every rate falls by 1 pp"),
+    "parallel +1 pp": ("Curve up 1 pp", "Every rate rises by 1 pp"),
+    "parallel +2 pp": ("Curve up 2 pp", "Every rate rises by 2 pp"),
+    texts.STEEPER: ("Steepening", "The 10-year rate rises by 1 pp, the one-year rate stays"),
+    texts.FLATTER: ("Flattening", "The one-year rate rises by 1 pp, the 10-year rate stays"),
+    "March 2026": (
+        "March 2026",
+        "The real move from {} to {}".format(
+            *(day(date, year=False) for date in scenarios.MARCH_2026)
+        ),
+    ),
+}
+
+
+def scenario_charts(tables):
+    """Charts and the table of the Scenarios tab, keyed by the names of their gaps."""
+    whole = tables["scenarios_grid"].xs(texts.WHOLE, level="series")
+    results = tables["scenarios"]
+    largest, rows = results["change"].abs().max(), []
+    for name, (title, move) in MOVES.items():
+        result = results.loc[name]
+        error = show(result["error"], "+,.0f")
+        if name in (texts.STEEPER, texts.FLATTER):
+            error = f'<span class="mark">{error}</span>'
+        color = "loss" if result["change"] < 0 else "gain"
+        cells = [
+            move,
+            tabs.bar(100 * abs(result["change"]) / largest, show(result["change"], "+,.0f"), color),
+            f"{show(result['change_pct'], '+.2f')}%",
+            show(result["estimate"], "+,.0f"),
+            error,
+        ]
+        rows.append(tabs.row(tabs.CHANGES, title, cells))
+
+    # The curve today and after both changes of its shape, on one scale
+    today = tables["curve_yearly"]["spot_pct"]
+    moved = {
+        name: today + 100 * scenarios.shift_at(today.index, scenarios.SCENARIOS[name])
+        for name in (texts.STEEPER, texts.FLATTER)
+    }
+    highest = max(rates.max() for rates in moved.values())
+
+    def shape_of(name):
+        loss = show(-results.at[name, "change"], ",.0f")
+        description = f"{MOVES[name][0]} costs PLN {loss}: the curve today and after the move"
+        return tabs.curve_move(
+            today.tolist(), moved[name].tolist(), today.min(), highest, description
+        )
+
+    return {
+        "change_chart": tabs.change_chart(
+            whole["change"].to_dict(), whole["from_duration"].to_dict()
+        ),
+        "scenario_rows": "\n".join(rows),
+        "steepening": shape_of(texts.STEEPER),
+        "flattening": shape_of(texts.FLATTER),
+    }
+
+
+def one_year_charts(tables, portfolio):
+    """Charts and the table of the One-year return tab, keyed by the names of their gaps."""
+    bonds, unchanged = texts.by_maturity(portfolio), tables["returns"].loc[texts.NO_MOVE]
+    break_even = tables["break_even"].loc[bonds]
+    longest_bar = break_even["full_break_even_pp"][~break_even["short_maturity"]].max()
+    rows = []
+    for series, bond in break_even.iterrows():
+        rise = bond["full_break_even_pp"]
+        # The bar of a short bond would be several times longer than the others, so it is cut.
+        cut = bond["short_maturity"]
+        width = 100 if cut else tabs.UNCUT * rise / longest_bar
+        cells = [
+            f"{show(bond['ytm_pct'], '.2f')}%",
+            show(bond["modified_duration_after"], ".2f"),
+            f"{show(bond['break_even_pp'], '.2f')} pp",
+            tabs.bar(width, f"{show(rise, '.2f')} pp", "cut" if cut else ""),
+        ]
+        rows.append(tabs.row(tabs.BREAK_EVENS, series, cells, longest=series == bonds[-1]))
+    return {
+        "year_bars": tabs.year_bars(
+            tables["returns_grid"]["result"].to_dict(),
+            tables["summary"].at["shift with a zero one-year result", "number"], texts.START,
+        ),
+        "break_even_rows": "\n".join(rows),
+        "source_bar": tabs.source_bar(
+            unchanged["coupon"], unchanged["pull_to_par"], unchanged["roll_down"]
         ),
     }
 
@@ -263,21 +425,27 @@ def build(tables, portfolio):
     texts.check_sentences(tables, portfolio)
     steps = texts.slider_steps(tables, portfolio)
     start = 4 * texts.START
-    gaps = {"start": start, "tone": steps[start]["tone"], "lift": steps[start]["lift"]}
+    places = "; ".join(f"{name}: {value}" for name, value in steps[start]["places"].items())
+    gaps = {"start": start, "tone": steps[start]["tone"], "places": places}
     gaps |= steps[start]["texts"]
     gaps |= texts.cell_texts(tables, portfolio)
     gaps |= texts.other_texts(tables, portfolio)
+    gaps |= texts.tab_texts(tables, portfolio)
     gaps |= overview_charts(tables, portfolio, steps[start])
+    gaps |= portfolio_charts(tables, portfolio)
+    gaps |= curve_charts(tables)
+    gaps |= scenario_charts(tables)
+    gaps |= one_year_charts(tables, portfolio)
     gaps |= term_drawings(tables, portfolio)
     gaps["panel"] = fill("terms.html", gaps)
-    ready = {"overview": fill("overview.html", gaps)}
 
-    menu, tabs = [], []
+    menu, contents = [], []
     for name, title, term in TABS:
-        content = ready.get(name) or fill("later.html", {"title": title})
+        ready = (WEB / f"{name}.html").exists()
+        content = fill(f"{name}.html", gaps) if ready else fill("later.html", {"title": title})
         hidden = "" if name == "overview" else " hidden"
         menu.append(f'<button type="button" class="tab" data-tab="{name}">{title}</button>')
-        tabs.append(
+        contents.append(
             f'<div class="page" id="tab-{name}" data-start="{term}"{hidden}>\n{content}</div>'
         )
     fonts = {
@@ -287,7 +455,7 @@ def build(tables, portfolio):
     }
     return fill("page.html", gaps | {
         "menu": "".join(menu),
-        "tabs": "\n\n".join(tabs),
+        "tabs": "\n\n".join(contents),
         "style": fill("style.css", fonts),
         "script": (WEB / "page.js").read_text(encoding="utf-8"),
         "steps": json.dumps(steps, ensure_ascii=False, separators=(",", ":")),

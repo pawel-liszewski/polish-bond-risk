@@ -38,7 +38,9 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   };
 
-  // The slider: every step has its texts and the widths of the bars, all prepared in Python.
+  // The slider: every step has its texts, the widths of the bars and the places of the markers,
+  // all prepared in Python. The tabs share one position. Overview has a shorter slider, which stops
+  // at its end when the position is beyond it.
   const steps = JSON.parse(document.getElementById("steps").textContent);
   const sliders = all("input.shift");
 
@@ -46,11 +48,12 @@ document.addEventListener("DOMContentLoaded", () => {
     const step = steps[position];
     all("[data-show]").forEach((place) => { place.textContent = step.texts[place.dataset.show]; });
     all("[data-bar]").forEach((bar) => { bar.style.width = step.widths[bar.dataset.bar]; });
-    page.style.setProperty("--lift", step.lift);
+    all("[data-at]").forEach((bar) => { bar.classList.toggle("now", bar.dataset.at === position); });
+    Object.entries(step.places).forEach(([name, place]) => { page.style.setProperty(name, place); });
     page.dataset.tone = step.tone;
     sliders.forEach((slider) => {
       slider.value = position;
-      slider.setAttribute("aria-valuetext", step.texts.shift);
+      slider.setAttribute("aria-valuetext", step.texts[slider.dataset.says]);
     });
   }
 

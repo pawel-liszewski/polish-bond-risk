@@ -1,0 +1,65 @@
+<section class="field pad">
+<div class="wrap headline">
+<h1 class="h1">A fall in yields helps me more than a rise hurts.</h1>
+<p class="sub">If the whole curve falls by 1 pp, I gain PLN $down_total. If it rises by 1 pp, I lose PLN $up_total. The difference comes from <button type="button" class="tb" data-term="conv">convexity</button>.</p>
+</div>
+<div class="wrap"><div class="chart changes">
+$change_chart
+<div class="slide marker" aria-hidden="true"></div>
+<div class="slide marker-dot" aria-hidden="true"></div>
+<div class="slide result"><strong data-show="wide_total">$wide_total</strong><br><span>at <span data-show="wide_shift">$wide_shift</span></span></div>
+</div></div>
+</section>
+
+<section class="ground pad">
+<div class="wrap control"><label for="shift3">Move the whole curve, in percentage points</label>
+<input class="shift s2" id="shift3" type="range" min="-12" max="12" step="1" value="$start" autocomplete="off" data-says="wide_shift" aria-valuetext="$wide_shift">
+<div class="ticks" aria-hidden="true"><span style="left: 0%">−3</span><span style="left: 16.67%">−2</span><span style="left: 33.33%">−1</span><span style="left: 50%">0</span><span style="left: 66.67%">+1</span><span style="left: 83.33%">+2</span><span style="left: 100%">+3</span></div></div>
+<div class="wrap kpis">
+<div><div class="kn"><button type="button" class="tb" data-term="dmod">Duration alone</button></div><div class="kv" data-show="wide_by_duration">$wide_by_duration</div><div class="kt">Always $duration% for every 1 pp.</div></div>
+<div><div class="kn"><button type="button" class="tb" data-term="conv">Convexity and the rest</button></div><div class="kv" data-show="wide_rest">$wide_rest</div><div class="kt">The bend helps me in both directions.</div></div>
+<div><div class="kn">Repriced in full</div><div class="kv">PLN <span data-show="wide_total">$wide_total</span></div><div class="kt">Every payment discounted again.</div></div>
+<div><div class="kn">Of the portfolio</div><div class="kv" data-show="wide_pct">$wide_pct</div><div class="kt">I hold bonds worth PLN $value.</div></div>
+</div>
+</section>
+
+<main class="pad"><div class="wrap grid">
+<div class="col">
+<div class="o1">
+<h2 class="h2">The quick formula misses when the curve changes shape</h2>
+<p class="lead"><button type="button" class="tb" data-term="dmod">Duration</button> and <button type="button" class="tb" data-term="conv">convexity</button> get within PLN $formula_error when all rates move together by up to 2&nbsp;pp. When only one end of the curve moves, they’re off by about PLN $shape_error.</p>
+<div class="scroll"><table class="t" style="min-width: 680px">
+<thead><tr>
+<th scope="col" style="width: 17%">Scenario</th>
+<th scope="col" class="hp what" style="width: 26%">What moves</th>
+<th scope="col" style="width: 23%">Result, PLN</th>
+<th scope="col" class="hp" style="width: 9.5%">Result, %</th>
+<th scope="col" class="hp" style="width: 13%" data-term="dmod"><button type="button" class="tb" data-term="dmod">Quick formula</button></th>
+<th scope="col" style="width: 11.5%">Off by</th>
+</tr></thead>
+<tbody>
+$scenario_rows
+</tbody></table></div>
+</div>
+
+<div class="o3">
+<div class="panel pair">
+<div class="move"><h3 class="h3">Steepening costs PLN $steepening_loss</h3><p class="cap">Long rates go up, short ones stay. The dashed line is today.</p>
+$steepening
+<div class="cap ends"><div>1 year</div><div>$last_year years</div></div></div>
+<div class="move"><h3 class="h3">Flattening costs PLN $flattening_loss</h3><p class="cap">Short rates go up, long ones stay. The dashed line is today.</p>
+$flattening
+<div class="cap ends"><div>1 year</div><div>$last_year years</div></div></div>
+</div>
+<div class="panel"><h2 class="h2">In March 2026 Polish yields rose much more than German ones</h2>
+<p class="lead">The Polish 10-year yield rose by $polish_rise <button type="button" class="tb" data-term="bp">basis points</button> in a month, and German yields rose by $bund_rise. The other $spread_rise come from a wider <button type="button" class="tb" data-term="spread">spread to Bunds</button>. The same move today would cost me PLN $march_loss.</p>
+$march_split
+<div class="cap split"><div style="flex: $bund_rise 1 0">German yields rose too</div><div style="flex: $spread_rise 1 0">Poland only: a wider <button type="button" class="tb" data-term="spread">spread to Bunds</button></div></div></div>
+<div class="notes">
+<div><h3 class="h3">How to read it</h3><p>Blue is a gain and red is a loss. The gap between the dashed line and the edge of the colour is mostly convexity.</p></div>
+<div><h3 class="h3">What it doesn’t tell you</h3><p>These are what-ifs, and I don’t say how likely each one is. March 2026 is a replay on today’s portfolio, and $not_quoted of the $bond_count bonds weren’t quoted back then. Splitting $polish_rise into $bund_rise and $spread_rise is only subtraction, so it doesn’t say why yields rose.</p></div>
+</div>
+<p class="next"><button type="button" class="btn" data-tab="return">Next: one-year return</button></p>
+</div>
+</div>
+</div></main>

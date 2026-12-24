@@ -11,11 +11,12 @@ the data change. ``check_sentences`` tests them and stops the work if one is no 
 import math
 from itertools import pairwise
 
-from bondrisk import charts, equity, pricing, scenarios, var
+from bondrisk import charts, curve, equity, pricing, scenarios, tabs, var
 from bondrisk.words import bond_of, day, in_words, listed, ordinal, period, show, times
 
-# The slider on Overview. One position is 0.25 pp, as in ``scenarios.GRID``.
-REACH = 2  # pp up and down
+# The slider. One position is 0.25 pp, as in ``scenarios.GRID``. Scenarios and One-year return use
+# the whole grid, and Overview stops earlier.
+REACH = 2  # pp up and down on Overview
 START = 1  # pp, the first position
 
 WHOLE = "PORTFOLIO"
@@ -27,7 +28,9 @@ LONGEST, SHORTEST, ABOVE_PAR = "the longest bond", "the shortest bond", "the mos
 MONTHLY = ("main", 95)
 DAILY = (f"daily, last {var.WINDOW} days", 95)
 TESTED = ("main", "all days")
-UP = (1, WHOLE)
+UP, DOWN = (1, WHOLE), (-1, WHOLE)
+NO_MOVE = "curve unchanged"
+STEEPER, FLATTER = "bear steepening", "bear flattening"
 MARCH = f"{scenarios.SPREAD_BOND} yield to maturity"
 ROLLING = f"last {equity.WINDOW} weeks"
 WORST_WEEKS = f"{equity.WORST} worst weeks of WIG20"
@@ -57,17 +60,26 @@ CELLS = {
     "average_yield": ("break_even", WHOLE, "ytm_pct", ".2f"),
     "duration_after": ("break_even", WHOLE, "modified_duration_after", ".2f"),
     "break_even_formula": ("break_even", WHOLE, "break_even_pp", ".1f"),
+    "quick_break_even": ("break_even", WHOLE, "break_even_pp", ".2f"),
     "break_even": ("break_even", WHOLE, "full_break_even_pp", ".2f"),
     "break_even_signed": ("break_even", WHOLE, "full_break_even_pp", "+.2f"),
     "longest_break_even": ("break_even", LONGEST, "full_break_even_pp", ".1f"),
-    "return_pct": ("returns", "curve unchanged", "result_pct", ".2f"),
-    "roll_down": ("returns", "curve unchanged", "roll_down", ",.0f"),
+    "longest_cushion": ("break_even", LONGEST, "full_break_even_pp", ".2f"),
+    "return_pct": ("returns", NO_MOVE, "result_pct", ".2f"),
+    "year_result": ("returns", NO_MOVE, "result", ",.0f"),
+    "year_coupons": ("returns", NO_MOVE, "coupon", ",.0f"),
+    "pull_to_par": ("returns", NO_MOVE, "pull_to_par", ",.0f"),
+    "roll_down": ("returns", NO_MOVE, "roll_down", ",.0f"),
+    "result_at_2": ("returns_grid", 2, "result", ",.0f"),
     "rate_1": ("curve_yearly", 1, "spot_pct", ".2f"),
     "rate_2": ("curve_yearly", 2, "spot_pct", ".2f"),
     "forward_2": ("curve_yearly", 2, "forward_pct", ".2f"),
     "up_duration": ("scenarios_grid", UP, "from_duration", ",.0f"),
     "up_convexity": ("scenarios_grid", UP, "from_convexity", ",.0f"),
     "up_total": ("scenarios_grid", UP, "change", ",.0f"),
+    "down_total": ("scenarios_grid", DOWN, "change", ",.0f"),
+    "steepening_loss": ("scenarios", STEEPER, "change", ",.0f"),
+    "flattening_loss": ("scenarios", FLATTER, "change", ",.0f"),
     "march_loss": ("scenarios", "March 2026", "change", ",.0f"),
     "march_loss_pct": ("scenarios", "March 2026", "change_pct", ".1f"),
     "polish_rise": ("spread", MARCH, "polish_change_bp", ".0f"),
@@ -92,6 +104,9 @@ CELLS = {
     "reference_bp": ("summary", "average difference from the reference curve", "number", ".1f"),
     "compared_from": ("summary", "first year compared with the reference curve", "number", ".0f"),
     "compared_to": ("summary", "last year compared with the reference curve", "number", ".0f"),
+    "curve_rise": ("summary", "rise of the curve", "number", ".1f"),
+    "zero_shift": ("summary", "shift with a zero one-year result", "number", ".1f"),
+    "roll_down_room": ("summary", "room from roll-down", "number", ".2f"),
 }
 
 
@@ -122,13 +137,33 @@ def single_years(table):
 
 def return_sources(tables):
     """Coupons, pull to par and roll-down for an unchanged curve, in percent of the value."""
-    unchanged = tables["returns"].loc["curve unchanged"]
+    unchanged = tables["returns"].loc[NO_MOVE]
     return 100 * unchanged[["coupon", "pull_to_par", "roll_down"]] / unchanged["value"]
 
 
 def growing(values):
     """Whether each value is larger than the one before it."""
     return all(earlier < later for earlier, later in pairwise(values))
+
+
+def formula_error(tables):
+    """The largest error of the quick formula in PLN, when all rates move together by up to 2 pp.
+
+    The formula is duration and convexity together, and the error is its distance from the full
+    valuation in ``scenarios_grid``.
+    """
+    near = tables["scenarios_grid"].loc[-REACH:REACH].xs(WHOLE, level="series")
+    return (near["from_duration"] + near["from_convexity"] - near["change"]).abs().max()
+
+
+def shape_errors(tables):
+    """Errors of the quick formula in PLN when one end of the curve moves, without signs.
+
+    Returns the two errors and the number written on the page: their average with two digits that
+    matter, for example 1,500 for 1,480 and 1,530.
+    """
+    errors = tables["scenarios"].loc[[STEEPER, FLATTER], "error"].abs()
+    return errors, round(float(f"{errors.mean():.1e}"))
 
 
 # --- Are the sentences true? ---------------------------------------------------------------------
@@ -140,6 +175,14 @@ def claims(tables, portfolio):
     "Lending for longer pays more" is written by hand, so no number on the page would show that it
     is false for another portfolio or another day.
     """
+    return (
+        overview_claims(tables, portfolio) | portfolio_and_curve_claims(tables, portfolio)
+        | scenario_claims(tables, portfolio) | one_year_claims(tables, portfolio)
+    )
+
+
+def overview_claims(tables, portfolio):
+    """Sentences on Overview and in the panel."""
     bonds, longest = by_maturity(portfolio), named_bonds(tables, portfolio)[LONGEST]
     held, priced = tables["risk"].loc[bonds], tables["pricing"].loc[bonds]
     break_even = tables["break_even"].loc[bonds, "full_break_even_pp"]
@@ -188,6 +231,74 @@ def claims(tables, portfolio):
             tables["explain"].at["actual result", "amount"] > 0,
         "no coupon was paid in the real month":
             tables["explain_bonds"].at[WHOLE, "cash_coupon"] == 0,
+    }
+
+
+def portfolio_and_curve_claims(tables, portfolio):
+    """Sentences on Portfolio and Yield curve."""
+    two_longest = tables["risk"].loc[by_maturity(portfolio)[-2:]]
+    facts, moves = tables["summary"]["number"], tables["curve_yearly"]["forward_pct"].diff()
+    dip = facts["year of the dip"]
+    return {
+        "at most one bond repays in a year": portfolio["maturity"].dt.year.is_unique,
+        "the two longest bonds are a third of the money and over half of the risk":
+            abs(two_longest["value_share_pct"].sum() - 100 / 3) < 3
+            and two_longest["dv01_share_pct"].sum() > 50,
+        "the forward rate dips in one year, and on a smooth curve it doesn't":
+            moves[dip] < 0 < moves.get(dip + 1, 0)
+            and facts["reference curve in the year of the dip"] > 0,
+        "the average difference from an independent curve is within my limit":
+            facts["average difference from the reference curve"] <= curve.AVERAGE_LIMIT_BP,
+    }
+
+
+def scenario_claims(tables, portfolio):
+    """Sentences on Scenarios."""
+    whole = tables["scenarios_grid"].xs(WHOLE, level="series")
+    change, bend = whole["change"], whole["from_convexity"]
+    gap, up, down = change - whole["from_duration"], UP[0], DOWN[0]
+    advantage = change[down] + change[up]  # the gain is positive and the loss is negative
+    errors, average = shape_errors(tables)
+    march, facts = tables["spread"].loc[MARCH], tables["summary"]["number"]
+    return {
+        "a fall in yields helps me more than a rise hurts":
+            all(change[-shift] > -change[shift] for shift in change.index if shift > 0),
+        "the difference between the gain and the loss comes from convexity":
+            abs(advantage - bend[down] - bend[up]) < 0.05 * advantage,
+        "the gap between the dashed line and the edge of the colour is mostly convexity":
+            all(abs(gap[shift] - bend[shift]) < gap[shift] / 2 for shift in (-3, -2, -1, 1, 2, 3)),
+        "the quick formula is off by about the same amount for both ends of the curve":
+            (errors - average).abs().max() < 0.1 * average,
+        "the quick formula misses much more when the curve changes shape":
+            errors.min() > 5 * formula_error(tables),
+        "steepening and flattening cost money":
+            tables["scenarios"].loc[[STEEPER, FLATTER], "change"].max() < 0,
+        "in March 2026 Polish yields rose much more than German ones":
+            march["polish_change_bp"] > 2 * march["bund_change_bp"],
+        "some of my bonds weren't quoted in March 2026":
+            2 <= facts["bonds not quoted in March 2026"] < len(portfolio),
+    }
+
+
+def one_year_claims(tables, portfolio):
+    """Sentences on One-year return."""
+    break_even = tables["break_even"].loc[by_maturity(portfolio)]
+    unchanged, results = tables["returns"].loc[NO_MOVE], tables["returns_grid"]["result"]
+    facts, end = tables["summary"]["number"], tabs.END
+    later = facts["shift with a zero one-year result"]
+    later -= tables["break_even"].at[WHOLE, "full_break_even_pp"]
+    return {
+        "the longest bond pays the highest yield":
+            break_even["ytm_pct"].idxmax() == break_even.index[-1],
+        "only the shortest bond has so little time left that its bar is cut":
+            break_even.index[break_even["short_maturity"]].tolist() == [break_even.index[0]],
+        "after a year every bond rolls down to a lower yield":
+            tables["returns_bonds"]["roll_down"].loc[NO_MOVE].min() > 0,
+        "most of the one-year result is coupons": unchanged["coupon"] > unchanged["result"] / 2,
+        "roll-down explains why the chart crosses zero after the break-even":
+            abs(later - facts["room from roll-down"]) < 0.02,
+        "I still earn money at +2 pp, and the chart crosses zero before its end":
+            results[2] > 0 > results[end],
     }
 
 
@@ -278,43 +389,127 @@ def other_texts(tables, portfolio):
     }
 
 
-def slider_steps(tables, portfolio):
-    """Everything that changes with the slider, keyed by its position: 4 is +1 pp, -8 is -2 pp.
+def tab_texts(tables, portfolio):
+    """The same for the tabs Portfolio, Yield curve, Scenarios and One-year return."""
+    bonds, facts = by_maturity(portfolio), tables["summary"]["number"]
+    held, paid = tables["risk"].loc[bonds], tables["payments_yearly"].sum()
+    smallest, largest = held["value_share_pct"].min(), held["value_share_pct"].max()
+    worth = tables["discounted"]["present_value"]
+    left = tables["pricing"].at[bonds[0], "years_to_maturity"]
+    return {
+        # Portfolio, with shares rounded to half a percent
+        "paid_total": show(paid["total"], ",.0f"),
+        "paid_principal": show(paid["principal"], ",.0f"),
+        "paid_coupons": show(paid["coupon"], ",.0f"),
+        "share_from": f"{round(2 * smallest) / 2:g}",
+        "share_to": f"{round(2 * largest) / 2:g}",
+        "second_longest": bonds[-2],
+        "two_longest_share": show(held["dv01_share_pct"].iloc[-2:].sum(), ".0f"),
+        # Yield curve
+        "last_year_capital": in_words(worth.index[-1]).capitalize(),
+        "last_worth": show(worth.iloc[-1], ",.0f"),
+        "average_limit": show(curve.AVERAGE_LIMIT_BP, ""),
+        "dip_year": in_words(int(facts["year of the dip"])),
+        # Scenarios: errors of the quick formula, the first one rounded up to the next ten
+        "formula_error": show(10 * math.ceil(formula_error(tables) / 10), ","),
+        "shape_error": show(shape_errors(tables)[1], ","),
+        "not_quoted": in_words(int(facts["bonds not quoted in March 2026"])),
+        # One-year return
+        "months_left": in_words(round(12 * (left - 1))),
+    }
 
-    texts: for the places marked with data-show, widths: of the bars in percent of the longest one,
-    lift: how far the hill moves, tone: colour of the page (loss, gain or none). In the strip the
-    second number is the difference of the two rounded ones, so the sum on the page is always right.
+
+# --- The slider ----------------------------------------------------------------------------------
+
+
+def slider_steps(tables, portfolio):
+    """Everything that changes with the slider, keyed by its position: 4 is +1 pp, -12 is -3 pp.
+
+    texts: for the places marked with data-show,
+    widths: of the bars on Overview in percent of the longest one,
+    places: how far the hill moves and where the markers on the charts stand, as variables for the
+    stylesheet,
+    tone: colour of Overview (loss, gain or none).
+
+    Overview stops at ``REACH``, so beyond it only the other tabs change.
     """
-    bonds, rates = by_maturity(portfolio), tables["curve_yearly"]["spot_pct"].to_dict()
+    steps = {}
+    for shift in tables["returns_grid"].index:
+        overview = overview_step(tables, portfolio, max(-REACH, min(shift, REACH)))
+        others = chart_step(tables, shift)
+        steps[round(4 * shift)] = overview | {
+            "texts": overview["texts"] | others["texts"],
+            "places": overview["places"] | others["places"],
+        }
+    return steps
+
+
+def move_of_yields(shift):
+    """The end of the sentence "If yields...": rise by 0.5 percentage points."""
+    if shift == 0:
+        return "don’t move"
+    points = f"{abs(shift):g} percentage point{'' if abs(shift) == 1 else 's'}"
+    return f"{'rise' if shift > 0 else 'fall'} by {points}"
+
+
+def overview_step(tables, portfolio, shift):
+    """Overview at one position of the slider.
+
+    In the strip the second number is the difference of the two rounded ones, so the sum on the
+    page is always right.
+    """
+    rates = tables["curve_yearly"]["spot_pct"].to_dict()
     grid = tables["scenarios_grid"].loc[-REACH:REACH]
     longest_bar = grid.drop(index=WHOLE, level="series")["change"].abs().max()
-    steps = {}
-    for shift in grid.index.unique("shift_pp"):
-        rows = grid.loc[shift]
-        total, by_duration = round(rows.at[WHOLE, "change"]), round(rows.at[WHOLE, "from_duration"])
-        amount = f"PLN\u00a0{show(abs(total), ',')}"
-        points = f"{abs(shift):g} percentage point{'' if abs(shift) == 1 else 's'}"
-        if shift == 0:
-            tone, title = "none", "No change on any bond"
-            move, outcome = "don’t move", "keeps its value"
-        else:
-            tone = "loss" if total < 0 else "gain"
-            title = f"The longer the bond, the larger the {tone}"
-            move = f"{'rise' if shift > 0 else 'fall'} by {points}"
-            outcome = f"{'loses' if total < 0 else 'gains'} {amount}"
-        texts = {
-            "move": move, "outcome": outcome, "title": title, "shift": f"{show(shift, '+.2f')} pp",
-            "total": show(total, "+,"), "by_duration": show(by_duration, "+,"),
-            "rest": show(total - by_duration, ","),
-        }
-        for year in charts.marked_years(rates):
-            texts[f"hill_{year}"] = f"{show(rates[year] + shift, '.2f')}%"
-        widths = {}
-        for series in bonds:
-            change, share = rows.loc[series, ["change", "change_pct"]]
-            texts[f"{series}_change"] = show(change, "+,.0f")
-            texts[f"{series}_pct"] = f"{show(share, '+.1f')}%"
-            widths[series] = f"{charts.place(100 * abs(change) / longest_bar)}%"
-        lift = f"{charts.place(-shift * charts.hill_scale(rates, REACH))}px"
-        steps[round(4 * shift)] = {"texts": texts, "widths": widths, "lift": lift, "tone": tone}
-    return steps
+    rows = grid.loc[shift]
+    total, by_duration = round(rows.at[WHOLE, "change"]), round(rows.at[WHOLE, "from_duration"])
+    if shift == 0:
+        tone, title, outcome = "none", "No change on any bond", "keeps its value"
+    else:
+        tone = "loss" if total < 0 else "gain"
+        title = f"The longer the bond, the larger the {tone}"
+        outcome = f"{'loses' if total < 0 else 'gains'} PLN\u00a0{show(abs(total), ',')}"
+    texts = {
+        "move": move_of_yields(shift), "outcome": outcome, "title": title,
+        "shift": f"{show(shift, '+.2f')} pp", "total": show(total, "+,"),
+        "by_duration": show(by_duration, "+,"), "rest": show(total - by_duration, ","),
+    }
+    for year in charts.marked_years(rates):
+        texts[f"hill_{year}"] = f"{show(rates[year] + shift, '.2f')}%"
+    widths = {}
+    for series in by_maturity(portfolio):
+        change, share = rows.loc[series, ["change", "change_pct"]]
+        texts[f"{series}_change"] = show(change, "+,.0f")
+        texts[f"{series}_pct"] = f"{show(share, '+.1f')}%"
+        widths[series] = f"{charts.place(100 * abs(change) / longest_bar)}%"
+    lift = f"{charts.place(-shift * charts.hill_scale(rates, REACH))}px"
+    return {"texts": texts, "widths": widths, "places": {"--lift": lift}, "tone": tone}
+
+
+def chart_step(tables, shift):
+    """Scenarios and One-year return at one position of the slider.
+
+    Names with wide are on Scenarios, or on both tabs, and names with year on One-year return. As
+    on Overview, the rest is the difference of the two rounded numbers next to it.
+    """
+    whole = tables["scenarios_grid"].xs(WHOLE, level="series")
+    year = tables["returns_grid"]
+    total, by_duration = round(whole.at[shift, "change"]), round(whole.at[shift, "from_duration"])
+    result = round(year.at[shift, "result"])
+    outcome = f"{'earn' if result > 0 else 'lose'} PLN\u00a0{show(abs(result), ',')}"
+    texts = {
+        "wide_shift": f"{show(shift, '+.2f')} pp",
+        "wide_total": show(total, "+,"),
+        "wide_by_duration": show(by_duration, "+,"),
+        "wide_rest": show(total - by_duration, "+,"),
+        "wide_pct": f"{show(whole.at[shift, 'change_pct'], '+.2f')}%",
+        "year_move": move_of_yields(shift),
+        "year_outcome": f"still {outcome}" if shift > 0 and result > 0 else outcome,
+        "year_total": show(result, "+,"),
+        "year_change": show(year.at[shift, "yield_change"], "+,.0f"),
+    }
+    zero_shift = tables["summary"].at["shift with a zero one-year result", "number"]
+    places = tabs.marker(shift)
+    places |= tabs.change_marker(shift, whole["change"].to_dict(), whole["from_duration"].to_dict())
+    places |= tabs.year_marker(shift, year["result"].to_dict(), zero_shift)
+    return {"texts": texts, "places": places}

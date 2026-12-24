@@ -283,6 +283,23 @@ def test_result_is_zero_at_this_shift():
     assert results[0] > 0 > results[2]
 
 
+def test_room_from_roll_down():
+    # Roll-down takes the yield of the reference bond from 6% to 5.5%, so a rise by half a
+    # percentage point takes it back: 9.10 / (973.27 x 1.84) = 0.51 pp.
+    room = returns.roll_down_room(ref.RETURN_SOURCES[2], ref.PRICE_AT_6, ref.MODIFIED_AFTER_1Y)
+    assert room == pytest.approx(0.0051, abs=0.00005)
+
+
+def test_room_from_roll_down_explains_the_later_zero():
+    portfolio, quotes, spot_curve = sample_inputs()
+    grid = returns.grid_table(portfolio, quotes, spot_curve).set_index("shift_pp").loc[0]
+    whole = returns.break_even_table(portfolio, quotes).set_index("series").loc["PORTFOLIO"]
+    after = whole["modified_duration_after"]
+    room = 100 * returns.roll_down_room(grid["roll_down"], grid["value"], after)
+    zero = returns.zero_result_shift(portfolio, quotes, spot_curve)
+    assert whole["full_break_even_pp"] + room == pytest.approx(zero, abs=0.02)
+
+
 # --- Real data --------------------------------------------------------------------------------
 
 

@@ -64,7 +64,10 @@ def found(html, values):
 
 
 def test_no_licensed_data_in_the_file(built):
-    agree = {name: found(built.html, values) for name, values in licensed(built).items()}
+    # A price of a bond I hold can be the same as a price of another one.
+    held = built.tables["pricing"].loc[built.portfolio["series"], ["clean_price", "dirty_price"]]
+    ours = {f"{price:,.2f}" for price in np.ravel(held)}
+    agree = {name: found(built.html, values) - ours for name, values in licensed(built).items()}
     assert agree == dict.fromkeys(agree, set())
     others = set(built.inputs["quotes"]["series"]) - set(built.portfolio["series"])
     assert [series for series in others if series in without_fonts(built.html)] == []
@@ -153,6 +156,28 @@ def test_every_reference_has_its_target(built):
     for step in page.steps.values():
         assert step["texts"].keys() == set(page.with_attribute("data-show"))
         assert step["widths"].keys() == set(page.with_attribute("data-bar"))
+        assert set(page.with_attribute("data-says")) <= step["texts"].keys()
+        # Every place of a marker is used by the stylesheet.
+        assert all(f"var({name})" in page.style for name in step["places"])
+    assert [int(position) for position in page.with_attribute("data-at")] == list(page.steps)
+
+
+def test_cells_belong_to_the_headers_of_their_columns(built):
+    """A click on a term marks its column, and on phones a header and its cells hide together."""
+    tables = []
+    for tag, attributes, around in built.page.elements:
+        if tag == "table":
+            tables.append([])
+        elif tag == "tr":
+            tables[-1].append(("tfoot" in around, []))
+        elif tag in ("th", "td"):
+            hidden = "hp" in attributes.get("class", "").split()
+            tables[-1][-1][1].append((attributes.get("data-term"), hidden))
+    assert len(tables) == 5
+    for (_, header), *rows in tables:
+        for in_footer, cells in rows:
+            assert [hidden for _, hidden in cells] == [hidden for _, hidden in header]
+            assert in_footer or cells == header  # a click does not mark the row with the totals
 
 
 def test_every_chart_has_a_description(built):
@@ -170,4 +195,6 @@ def test_every_chart_has_a_description(built):
             assert attributes["aria-hidden"] == "true"
     assert len(captions) == len(TERMS)
     spoken = [text for names, text in page.texts if "sr" in names]
-    assert [text.split(":")[0] for text in spoken] == ["The curve today", "Correlation by year"]
+    assert [text.split(":")[0] for text in spoken] == [
+        "The curve today", "Correlation by year", "Result after a year by the move of the curve",
+    ]

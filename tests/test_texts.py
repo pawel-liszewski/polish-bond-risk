@@ -11,7 +11,7 @@ from bondrisk import dashboard, texts
 
 @pytest.fixture
 def steps():
-    """Three positions of the slider for two bonds. The longer bond is first in the file."""
+    """Five positions of the slider for two bonds. The longer bond is first in the file."""
     portfolio = pd.DataFrame({
         "series": ["LONG", "SHORT"], "maturity": pd.to_datetime(["2035-01-25", "2028-01-25"]),
     })
@@ -22,14 +22,27 @@ def steps():
         (0.0, "PORTFOLIO", 0.0, 0.0, 0.0),
         (1.0, "LONG", -120.6, -3.02, None), (1.0, "SHORT", -40.0, -1.0, None),
         (1.0, "PORTFOLIO", -160.6, -2.01, -170.4),
+        (2.0, "LONG", -241.2, -6.03, None), (2.0, "SHORT", -69.0, -1.73, None),
+        (2.0, "PORTFOLIO", -310.2, -3.88, -340.8),
+        (3.0, "LONG", -350.0, -8.75, None), (3.0, "SHORT", -105.3, -2.63, None),
+        (3.0, "PORTFOLIO", -455.3, -5.69, -511.2),
     ], columns=["shift_pp", "series", "change", "change_pct", "from_duration"])
     curve = pd.DataFrame({"spot_pct": [4.0, 5.0, 6.0]}, index=[1, 2, 3])
-    tables = {"scenarios_grid": grid.set_index(["shift_pp", "series"]), "curve_yearly": curve}
+    year = pd.DataFrame({
+        "shift_pp": [-0.25, 0.0, 1.0, 2.0, 3.0],
+        "yield_change": [100.2, 0.0, -300.4, -610.4, -962.0],
+        "result": [500.0, 400.0, 100.0, -210.4, -562.0],
+    })
+    facts = pd.DataFrame({"number": [1.5]}, index=["shift with a zero one-year result"])
+    tables = {
+        "scenarios_grid": grid.set_index(["shift_pp", "series"]), "curve_yearly": curve,
+        "returns_grid": year.set_index("shift_pp"), "summary": facts,
+    }
     return texts.slider_steps(tables, portfolio)
 
 
 def test_rise_in_yields(steps):
-    assert list(steps) == [-1, 0, 4]  # one position is 0.25 pp
+    assert list(steps) == [-1, 0, 4, 8, 12]  # one position is 0.25 pp
     assert steps[4] == {
         "texts": {
             "move": "rise by 1 percentage point", "outcome": "loses PLN\u00a0161",
@@ -39,30 +52,71 @@ def test_rise_in_yields(steps):
             "hill_1": "5.00%", "hill_3": "7.00%",
             "SHORT_change": "−40", "SHORT_pct": "−1.0%",
             "LONG_change": "−121", "LONG_pct": "−3.0%",
+            # Scenarios and One-year return
+            "wide_shift": "+1.00 pp", "wide_total": "−161", "wide_by_duration": "−170",
+            "wide_rest": "+9", "wide_pct": "−2.01%",
+            "year_move": "rise by 1 percentage point", "year_outcome": "still earn PLN\u00a0100",
+            "year_total": "+100", "year_change": "−300",
         },
-        "widths": {"SHORT": "33.2%", "LONG": "100%"},  # of the longest bar in all positions
-        "lift": "-27.1px",  # up, 216.8 pixels for the highest rate with the largest shift, 6 + 2 pp
+        "widths": {"SHORT": "16.6%", "LONG": "50%"},  # of the longest bar on Overview, 241.2
+        "places": {
+            "--lift": "-27.1px",  # up, 216.8 pixels for the highest rate with a shift of 2 pp, 8%
+            "--at": "66.67%", "--pull": "-50%",  # 4 of the 6 pp between the ends of the axis
+            # 305.2 pixels from 40.8 to -511.2, so the zero is at 44.8 and the dot 88.8 lower
+            "--dot": "133.6px", "--box": "14px",
+            # 0.25 pixels for PLN 1 and the zero at 210. The marker starts at 40, the bar has 25.
+            "--stem": "145px", "--zero": "0",  # the zero, at +1.5 pp, is too close to the marker
+        },
         "tone": "loss",
     }
 
 
 def test_fall_in_yields(steps):
-    shown = steps[-1]["texts"]
-    assert shown["move"] == "fall by 0.25 percentage points"
+    shown, places = steps[-1]["texts"], steps[-1]["places"]
+    assert shown["move"] == shown["year_move"] == "fall by 0.25 percentage points"
     assert shown["outcome"] == "gains PLN\u00a041"
     assert shown["title"] == "The longer the bond, the larger the gain"
     assert (shown["shift"], shown["hill_1"]) == ("−0.25 pp", "3.75%")
     assert (shown["by_duration"], shown["rest"], shown["total"]) == ("+40", "1", "+41")
-    assert (steps[-1]["tone"], steps[-1]["lift"]) == ("gain", "6.8px")
+    assert (steps[-1]["tone"], places["--lift"]) == ("gain", "6.8px")
+    assert (shown["wide_rest"], shown["wide_pct"]) == ("+1", "+0.51%")
+    assert (shown["year_outcome"], shown["year_change"]) == ("earn PLN\u00a0500", "+100")
+    assert (places["--at"], places["--stem"], places["--zero"]) == ("45.83%", "45px", "1")
+    assert (places["--dot"], places["--box"]) == ("22.2px", "48.2px")  # the box is under the line
 
 
 def test_no_change(steps):
-    shown = steps[0]["texts"]
+    shown, places = steps[0]["texts"], steps[0]["places"]
     assert (shown["move"], shown["outcome"]) == ("don’t move", "keeps its value")
     assert shown["title"] == "No change on any bond"
     assert (shown["shift"], shown["total"], shown["LONG_pct"]) == ("0.00 pp", "0", "0.0%")
-    assert (steps[0]["tone"], steps[0]["lift"]) == ("none", "0px")
+    assert (steps[0]["tone"], places["--lift"]) == ("none", "0px")
     assert set(steps[0]["widths"].values()) == {"0%"}
+    assert (shown["wide_total"], shown["wide_rest"], shown["wide_pct"]) == ("0", "0", "0.00%")
+    assert (shown["year_move"], shown["year_outcome"]) == ("don’t move", "earn PLN\u00a0400")
+    assert (shown["year_total"], shown["year_change"]) == ("+400", "0")
+    assert (places["--at"], places["--stem"]) == ("50.00%", "70px")
+
+
+def test_overview_stops_at_two_percentage_points(steps):
+    def overview(position):
+        step = steps[position]
+        shown = {
+            name: text for name, text in step["texts"].items()
+            if not name.startswith(("wide", "year"))
+        }
+        return shown, step["widths"], step["places"]["--lift"], step["tone"]
+
+    assert overview(12) == overview(8)
+    assert overview(8)[0]["move"] == "rise by 2 percentage points"
+    assert overview(8)[2] == "-54.2px"
+    shown, places = steps[12]["texts"], steps[12]["places"]
+    assert shown["year_move"] == "rise by 3 percentage points"
+    assert (shown["wide_shift"], shown["wide_total"]) == ("+3.00 pp", "−455")
+    assert (shown["year_outcome"], shown["year_total"]) == ("lose PLN\u00a0562", "−562")
+    assert (places["--at"], places["--pull"]) == ("100.00%", "calc(-100% + 8px)")
+    # For a loss the marker ends on the zero line, and the bar goes down from there.
+    assert places["--stem"] == steps[8]["places"]["--stem"] == "170px"
 
 
 def test_panel_shows_the_same_difference_as_the_strip(first):
@@ -78,7 +132,8 @@ def test_panel_shows_the_same_difference_as_the_strip(first):
 
 LONGEST, WHOLE = "DS0436", "PORTFOLIO"  # in the first set of invented data
 
-# Every sentence with one change in the data that makes it false: table, row, column, new value.
+# Every sentence with a change in the data that makes it false and leaves all others true: table,
+# row, column, new value. Two cells change together where one would spoil another sentence too.
 FALSE = [
     ("I hold the same number of each bond", "portfolio", 0, "quantity", 7),
     ("all payments come in the next ten years", "pricing", LONGEST, "years_to_maturity", 10.2),
@@ -89,11 +144,11 @@ FALSE = [
     ("the longer I wait for the money, the higher the duration",
      "risk", LONGEST, "modified_duration", 1.5),
     ("duration makes losses look bigger and gains smaller",
-     "scenarios_grid", (-2.0, WHOLE), "from_duration", 1e6),
-    ("convexity explains a part of the difference",
-     "scenarios_grid", (1.0, WHOLE), "from_convexity", 1e6),
+     "scenarios_grid", (-2.5, WHOLE), "from_duration", 1e6),
+    ("convexity explains a part of the difference",  # 724.9
+     "scenarios_grid", (1.0, WHOLE), "from_convexity", 730.0),
     ("the longest bond carries more of the risk than of the value",
-     "risk", LONGEST, "value_share_pct", 90.0),
+     "risk", ["DS1033", LONGEST], "value_share_pct", [2.0, 31.0]),
     ("the longest bond costs less than its face value, another one more",
      "pricing", LONGEST, "clean_price", 1000.5),
     ("the longest bond costs less than its face value, another one more",
@@ -119,6 +174,53 @@ FALSE = [
      "equity_summary", texts.WORST_WEEKS, "answer", "usually protects"),
     ("in the real month the portfolio earned money", "explain", "actual result", "amount", -5.0),
     ("no coupon was paid in the real month", "explain_bonds", WHOLE, "cash_coupon", 575.0),
+    # Portfolio and Yield curve
+    ("at most one bond repays in a year", "portfolio", 0, "maturity", pd.Timestamp("2029-01-25")),
+    ("the two longest bonds are a third of the money and over half of the risk",
+     "risk", "DS1033", "value_share_pct", 22.0),
+    ("the two longest bonds are a third of the money and over half of the risk",
+     "risk", "DS1033", "dv01_share_pct", 19.0),
+    ("the forward rate dips in one year, and on a smooth curve it doesn't",
+     "curve_yearly", 8, "forward_pct", 7.2),
+    ("the forward rate dips in one year, and on a smooth curve it doesn't",
+     "curve_yearly", 9, "forward_pct", 7.0),
+    ("the forward rate dips in one year, and on a smooth curve it doesn't",
+     "summary", "reference curve in the year of the dip", "number", -0.01),
+    ("the average difference from an independent curve is within my limit",
+     "summary", "average difference from the reference curve", "number", 5.1),
+    # Scenarios
+    ("a fall in yields helps me more than a rise hurts",
+     "scenarios_grid", (2.5, WHOLE), ["change", "from_duration"], [-1e6, -2e6]),
+    ("the difference between the gain and the loss comes from convexity",
+     "scenarios_grid", (-1.0, WHOLE), "from_convexity", 760.0),  # 1,438.5 instead of 1,349.3
+    ("the gap between the dashed line and the edge of the colour is mostly convexity",
+     "scenarios_grid", (3.0, WHOLE), "from_convexity", 2000.0),
+    ("the quick formula is off by about the same amount for both ends of the curve",
+     "scenarios", texts.STEEPER, "error", -1300.0),
+    ("the quick formula misses much more when the curve changes shape",
+     "scenarios", [texts.STEEPER, texts.FLATTER], "error", [-200.0, 200.0]),
+    ("steepening and flattening cost money", "scenarios", texts.FLATTER, "change", 5.0),
+    ("in March 2026 Polish yields rose much more than German ones",
+     "spread", texts.MARCH, "bund_change_bp", 50.0),
+    ("some of my bonds weren't quoted in March 2026",
+     "summary", "bonds not quoted in March 2026", "number", 1),
+    ("some of my bonds weren't quoted in March 2026",
+     "summary", "bonds not quoted in March 2026", "number", 6),
+    # One-year return
+    ("the longest bond pays the highest yield", "break_even", "DS1033", "ytm_pct", 6.5),
+    ("only the shortest bond has so little time left that its bar is cut",
+     "break_even", "WS0429", "short_maturity", True),
+    ("only the shortest bond has so little time left that its bar is cut",
+     "break_even", "WS0428", "short_maturity", False),
+    ("after a year every bond rolls down to a lower yield",
+     "returns_bonds", (texts.NO_MOVE, "PS0130"), "roll_down", -1.0),
+    ("most of the one-year result is coupons", "returns", texts.NO_MOVE, "result", 60000.0),
+    ("roll-down explains why the chart crosses zero after the break-even",
+     "summary", "room from roll-down", "number", 0.2),
+    ("I still earn money at +2 pp, and the chart crosses zero before its end",
+     "returns_grid", 2.0, "result", -5.0),
+    ("I still earn money at +2 pp, and the chart crosses zero before its end",
+     "returns_grid", 3.0, "result", 5.0),
 ]
 
 

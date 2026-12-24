@@ -1,0 +1,61 @@
+<section class="field pad">
+<div class="wrap headline">
+<h1 class="h1">These $bond_count bonds will pay me PLN&nbsp;$paid_total by&nbsp;$longest_year.</h1>
+<p class="sub">They’re worth PLN $value today. The payments are PLN $paid_principal of principal and PLN $paid_coupons of <button type="button" class="tb" data-term="coupon">coupons</button>. I hold $quantity of each bond.</p>
+</div>
+<div class="wrap">
+$yearly_payments
+</div>
+</section>
+
+<section class="ground pad">
+<div class="wrap year-names" aria-hidden="true">$payment_years</div>
+<div class="wrap about">What the portfolio pays me each year, in PLN. Black is the principal of the bond that ends that year, white is coupons.</div>
+<div class="wrap kpis">
+<div><div class="kn"><button type="button" class="tb" data-term="dirty">Value today</button></div><div class="kv">PLN $value</div><div class="kt">$quantity of each bond at the dirty price of $valuation_day.</div></div>
+<div><div class="kn"><button type="button" class="tb" data-term="ytm">Average yield</button></div><div class="kv">$average_yield%</div><div class="kt">Yield to maturity, weighted by value.</div></div>
+<div><div class="kn"><button type="button" class="tb" data-term="dmod">Modified duration</button></div><div class="kv">$duration</div><div class="kt">If yields rise by 1 pp, I lose about $duration_short%.</div></div>
+<div><div class="kn"><button type="button" class="tb" data-term="dv01">DV01</button></div><div class="kv">PLN $dv01</div><div class="kt">What I lose for every 0.01 pp.</div></div>
+</div>
+</section>
+
+<main class="pad"><div class="wrap grid">
+<div class="col">
+<div class="o1">
+<h2 class="h2">What I hold and what it costs</h2>
+<p class="lead">The market quotes the clean price. A buyer pays the <button type="button" class="tb" data-term="dirty">dirty price</button>, with the interest that has built up since the last coupon.</p>
+<div class="scroll"><table class="t" style="min-width: 680px">
+<thead><tr>
+<th scope="col" style="width: 10%">Bond</th>
+<th scope="col" style="width: 10%" data-term="coupon"><button type="button" class="tb" data-term="coupon">Coupon</button></th>
+<th scope="col" class="hp" style="width: 14.5%">Repays on</th>
+<th scope="col" class="hp" style="width: 12.5%" data-term="par"><button type="button" class="tb" data-term="par">Clean price</button></th>
+<th scope="col" class="hp" style="width: 12%">Accrued interest</th>
+<th scope="col" style="width: 13%" data-term="dirty"><button type="button" class="tb" data-term="dirty">Dirty price</button></th>
+<th scope="col" style="width: 15.5%" data-term="ytm"><button type="button" class="tb" data-term="ytm">Yield to maturity</button></th>
+<th scope="col" class="hp" style="width: 12.5%">Value, PLN</th>
+</tr></thead>
+<tbody>
+$holding_rows
+</tbody>
+<tfoot><tr>
+<th scope="row">Portfolio</th>
+<td></td><td class="hp"></td><td class="hp"></td><td class="hp"></td><td></td><td>$average_yield%</td><td class="hp">$value</td>
+</tr></tfoot></table></div>
+</div>
+
+<div class="o3">
+<div class="panel"><h2 class="h2">The two longest bonds are a third of the money and over half of the risk</h2>
+<p class="lead">Each bond is $share_from% to $share_to% of the value. $second_longest and $longest together carry $two_longest_share% of the <button type="button" class="tb" data-term="share">risk</button>.</p>
+<div class="cap above">Share of the value, from the shortest bond to the longest</div>
+$value_shares
+<div class="cap above">Share of the risk</div>
+$risk_shares</div>
+<div class="notes">
+<div><h3 class="h3">How to read it</h3><p>The two bars list the bonds in the same order. If every bond were equally risky, they’d look the same. Yellow is $longest.</p></div>
+<div><h3 class="h3">What it doesn’t tell you</h3><p>The portfolio is made up. I picked bonds with different maturities to see how risk grows with time, and I’ve never bought them.</p></div>
+</div>
+<p class="next"><button type="button" class="btn" data-tab="curve">Next: yield curve</button></p>
+</div>
+</div>
+</div></main>

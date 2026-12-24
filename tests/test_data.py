@@ -148,6 +148,13 @@ def test_yield_of_a_single_bond():
         data.load_bond_yield("DS1035", "2026-01-06", path)
 
 
+def test_bonds_quoted_on_one_day():
+    path = FIXTURES / "yields_sample.json"
+    assert data.load_quoted_series("2026-01-05", path) == ["DS1034", "DS1035"]
+    with pytest.raises(ValueError, match="no curve for 2026-01-06"):
+        data.load_quoted_series("2026-01-06", path)
+
+
 def test_select_days():
     frame = history(["2026-01-05", "2026-01-06", "2026-01-07"])
     frame["y10"] = [5.0, 5.1, 5.2]
