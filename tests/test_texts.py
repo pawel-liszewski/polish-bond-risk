@@ -3,7 +3,8 @@
 import pandas as pd
 import pytest
 
-from bondrisk import dashboard, texts
+from bondrisk import dashboard, scenarios, texts
+from page_reader import Page
 
 
 # --- The slider ----------------------------------------------------------------------------------
@@ -292,3 +293,47 @@ def test_page_stops_and_names_the_false_sentence(first, sentence, table, row, co
 @pytest.mark.parametrize(CASE, FALSE_IN_SECOND, ids=[case[0] for case in FALSE_IN_SECOND])
 def test_page_from_the_second_set_stops_too(second, sentence, table, row, column, value):
     build_stops(second, sentence, table, row, column, value)
+
+
+# --- Sentences about events outside our data -----------------------------------------------------
+
+
+def places(html, sentence):
+    """Tabs with this sentence, also where it is only a part of a longer text."""
+    return [
+        next(name for name in names if name.startswith("tab-"))
+        for names, text in Page(html).texts if sentence in text
+    ]
+
+
+def with_worst_months_from(page, year):
+    """Tables of the first set, where most of the worst months are from 2023, moved to ``year``."""
+    periods = page.tables["var_periods"].copy()
+    for column in ("first_end", "last_end"):
+        periods[column] = periods[column].str.replace("2023", year)
+    return page.tables | {"var_periods": periods}
+
+
+def test_year_2022_is_explained_only_when_the_worst_months_are_from_2022(first, second):
+    assert places(first.html, "inflation in Poland passed") == []
+    assert places(second.html, "inflation in Poland passed") == []
+    for year, expected in (("2022", ["tab-risk"]), ("2024", [])):
+        html = dashboard.build(with_worst_months_from(first, year), first.portfolio)
+        assert places(html, f"most of them come from {year}.") == ["tab-risk"]
+        assert places(html, texts.YEAR_EVENTS) == expected
+
+
+def test_march_2026_is_explained_only_for_the_move_from_that_month(first, monkeypatch):
+    assert places(first.html, texts.MARCH_EVENTS) == ["tab-overview"]
+    assert places(first.html, texts.MARCH_BACKGROUND) == ["tab-scenarios"]
+    for days in (("2026-03-31", "2026-04-30"), ("2026-02-27", "2026-04-30")):
+        monkeypatch.setattr(scenarios, "MARCH_2026", days)
+        html = dashboard.build(first.tables, first.portfolio)
+        assert places(html, "Iran") == places(html, "central bank cut") == []
+
+
+def test_march_2026_is_not_explained_when_polish_yields_fell(first):
+    spread = first.tables["spread"].copy()
+    spread.loc[texts.MARCH, "polish_change_bp"] = -5.0
+    shown = texts.event_texts(first.tables | {"spread": spread})
+    assert (shown["march_events"], shown["march_background"]) == ("", "")

@@ -4,6 +4,7 @@ The templates in ``web/`` have no results in them, only sentences with gaps such
 ``CELLS`` says which cell of which table fills a gap, and ``other_texts`` fills gaps that need a
 name, a date, a word or one step of arithmetic. The words around a number can also become false when
 the data change. ``check_sentences`` tests them and stops the work if one is no longer true.
+``event_texts`` adds sentences about events that are not in our data.
 
 ``tables`` always means the tables from ``dashboard.read``.
 """
@@ -546,6 +547,48 @@ def later_texts(tables):
         "largest_limit": show(curve.LARGEST_LIMIT_BP, ""),
         "one_end_error": show(shape_errors(tables)[0].max(), ",.0f"),
         "tests": f"{TESTS}+",
+    }
+
+
+# --- What happened in March 2026 and in 2022 -----------------------------------------------------
+
+# These facts are not in our CSV files. Sources, checked on 25 December 2026:
+#
+# * The war in Iran pushed up oil prices, and expected inflation rose: Pekao TFI, market commentary
+#   on March 2026 for the fund Pekao Obligacji Plus, 17 April 2026,
+#   https://pekaotfi.pl/uploads/media/default/0001/26/951d8a94a322aa3aa3a853cfa2e0af6f29c93f41.pdf
+# * The central bank cut its reference rate from 4% to 3.75%: Narodowy Bank Polski (NBP), press
+#   release of 4 March 2026, https://nbp.pl/en/mpc-04-03-2026/
+# * Inflation in Poland was 17.9% in October 2022: Statistics Poland (GUS), consumer price indices
+#   in October 2022, https://stat.gov.pl/obszary-tematyczne/ceny-handel/wskazniki-cen/
+#   wskazniki-cen-towarow-i-uslug-konsumpcyjnych-w-pazdzierniku-2022-roku,2,132.html
+# * The central bank raised its reference rate to 6.75%: NBP, press release of 7 September 2022,
+#   https://nbp.pl/en/press-release-from-the-meeting-of-the-monetary-policy-council-held-on-
+#   7-september-2022
+MARCH_EVENTS = "The war in Iran had pushed up oil prices, and investors feared higher inflation."
+MARCH_BACKGROUND = (
+    "The war in Iran pushed up oil prices, and investors feared higher inflation. Polish yields "
+    "rose even though the central bank cut its rate that month."
+)
+YEAR_EVENTS = (
+    "In 2022 inflation in Poland passed 17%, and the central bank raised its main rate to 6.75%."
+)
+MARCH_DAYS = ("2026-02-27", "2026-03-31")  # the last trading days of February and of March
+
+
+def event_texts(tables):
+    """Sentences about events outside our data, or empty texts when the data show another time.
+
+    March 2026: the replayed move is from exactly that month, and Polish yields rose in it.
+    2022: most of the results beyond the monthly VaR 95% ended in that year.
+    """
+    rise = tables["spread"].at[MARCH, "polish_change_bp"]
+    march = scenarios.MARCH_2026 == MARCH_DAYS and rise > 0
+    year = worst_months_by_year(tables).idxmax() == "2022"
+    return {
+        "march_events": MARCH_EVENTS if march else "",
+        "march_background": MARCH_BACKGROUND if march else "",
+        "year_events": YEAR_EVENTS if year else "",
     }
 
 

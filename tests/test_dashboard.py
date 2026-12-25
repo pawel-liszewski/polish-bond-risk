@@ -77,6 +77,9 @@ CONSTANT_PHRASES = [
     # words of the sentences on Bonds vs stocks and Checks
     "close to zero", "good as zero", "curve, 2 to",
 ]
+# Facts from outside our data. They are only on a page where 2022 has most of the worst months, so
+# they are missing from both pages made from invented data.
+OUTSIDE_PHRASES = ["passed 17%", "main rate to 6.75%"]
 # Labels that are constant as a whole
 CONSTANT_LABELS = {
     "0", "1", "+1", "−1", "−2−10+1+2", "−3−2−10+1+2+3", "now5 years10", "100%", "5 lose more",
@@ -87,7 +90,7 @@ CONSTANT_LABELS = {
 NO_MORE_DIGITS = r"(?![.,]?\d)"  # "1,000" is constant, but in 1,000.72 it is a part of a price
 CONSTANT = re.compile("|".join(
     r"(?<![\d.,])" + re.escape(phrase) + (NO_MORE_DIGITS if phrase[-1].isdigit() else "")
-    for phrase in sorted(CONSTANT_PHRASES, key=len, reverse=True)
+    for phrase in sorted(CONSTANT_PHRASES + OUTSIDE_PHRASES, key=len, reverse=True)
 ))
 
 
@@ -109,6 +112,7 @@ def test_list_of_constant_phrases_is_up_to_date(first):
     unused = [phrase for phrase in CONSTANT_PHRASES if not any(phrase in s for s in sentences)]
     assert unused == []
     assert CONSTANT_LABELS <= set(sentences)
+    assert all(phrase in texts.YEAR_EVENTS for phrase in OUTSIDE_PHRASES)
 
 
 def test_no_result_is_typed_by_hand(first, second):
@@ -281,7 +285,8 @@ def sentences_on_overview(built):
         f"I hold {longest['quantity']} of each bond, so one in {words.in_words(len(bonds))} "
         f"ends up with {share:.0f}% of the risk.",
         f"A repeat of March 2026 would cost PLN {-march['change']:,.0f}",
-        f"That’s {-march['change_pct']:.1f}% of the portfolio in one month. The Polish 10-year "
+        f"That’s {-march['change_pct']:.1f}% of the portfolio in one month. The war in Iran had "
+        "pushed up oil prices, and investors feared higher inflation. The Polish 10-year "
         f"yield rose by {rise['polish_change_bp']:.0f} basis points and the German one by "
         f"{rise['bund_change_bp']:.0f}.",
         f"{rise['bund_change_bp']:.0f} basis points in Germany too, "

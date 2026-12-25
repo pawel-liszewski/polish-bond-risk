@@ -523,6 +523,7 @@ def build(tables, portfolio):
     gaps |= texts.other_texts(tables, portfolio)
     gaps |= texts.tab_texts(tables, portfolio)
     gaps |= texts.later_texts(tables)
+    gaps |= texts.event_texts(tables)
     gaps |= overview_charts(tables, portfolio, steps[start])
     gaps |= portfolio_charts(tables, portfolio)
     gaps |= curve_charts(tables)

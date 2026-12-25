@@ -421,6 +421,8 @@ def test_scenarios(built):
         f"Flattening costs PLN {flatter:,.0f} | Short rates go up",
         f"Flattening costs PLN {flatter:,.0f}: the curve today and after the move | 1 year | "
         f"{last} years",
+        "The war in Iran pushed up oil prices, and investors feared higher inflation. Polish "
+        "yields rose even though the central bank cut its rate that month. "
         f"The Polish 10-year yield rose by {polish} basis points in a month, and German yields "
         f"rose by {german}. The other {wider} come from a wider spread to Bunds. The same move "
         f"today would cost me PLN {-results.at['March 2026', 'change']:,.0f}.",
@@ -429,7 +431,7 @@ def test_scenarios(built):
         "These are what-ifs, and I don’t say how likely each one is. March 2026 is a replay on "
         f"today’s portfolio, and {absent} of the {words.in_words(len(bonds))} bonds weren’t quoted "
         f"back then. Splitting {polish} into {german} and {wider} is only subtraction, so it "
-        "doesn’t say why yields rose.",
+        "doesn’t prove what caused the rise.",
     ])
     assert list(results.index) == list(names)  # no scenario is missing
     marks = re.findall(r'<span class="mark">([^<]+)</span>', html_of(built, "scenarios"))
@@ -535,6 +537,10 @@ def test_risk(built):
     edges = range(int(results.min() // 5000), int(-(-results.max() // 5000)) + 1)
     axis = [words.show(5 * edge, "+.0f") for edge in edges if edge % 5 == 0]
     count = words.in_words(len(distant))
+    events = (
+        " In 2022 inflation in Poland passed 17%, and the central bank raised its main rate to "
+        "6.75%."
+    ) if bad_years.idxmax() == "2022" else ""
 
     check(built, "risk", [
         f"In 95 out of 100 months I’d lose less than PLN {limit:,.0f}. | I ran today’s portfolio "
@@ -561,7 +567,7 @@ def test_risk(built):
         f"{words.in_words(len(near)).capitalize()} bad periods make up the whole red tail | "
         f"The {len(worst)} worst results overlap, and most of them come from {bad_years.idxmax()}. "
         f"The single worst month, from {words.period(first_day, last_day)}, would cost "
-        f"PLN {-results.min():,.0f}. | How many of the {len(worst)} ended in each period",
+        f"PLN {-results.min():,.0f}.{events} | How many of the {len(worst)} ended in each period",
         " | ".join(f"{name} | {count}" for name, count in zip(names, counts)),
         f"The average month in the red part costs PLN {average:,.0f}",
         in_table(["One month, 95%", f"{limit:,.0f}", f"{average:,.0f}",
