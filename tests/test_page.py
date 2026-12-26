@@ -131,7 +131,7 @@ TERMS = [
 
 def test_file_needs_nothing_from_outside(built):
     page = built.page
-    assert page.with_attribute("href") == ["https://github.com/Pawlacz1337/polish-bond-risk"]
+    assert page.with_attribute("href") == ["https://github.com/pawel-liszewski/polish-bond-risk"]
     assert without_fonts(built.html).count("http") == 1
     assert page.with_attribute("src") == []
     tags = {tag for tag, *_ in page.elements}

@@ -1,6 +1,6 @@
 # Polish bond risk
 
-[![tests](https://github.com/Pawlacz1337/polish-bond-risk/actions/workflows/tests.yml/badge.svg)](https://github.com/Pawlacz1337/polish-bond-risk/actions/workflows/tests.yml)
+[![tests](https://github.com/pawel-liszewski/polish-bond-risk/actions/workflows/tests.yml/badge.svg)](https://github.com/pawel-liszewski/polish-bond-risk/actions/workflows/tests.yml)
 
 Python code that measures the interest rate risk of a made-up portfolio of six Polish Treasury bonds and builds an interactive dashboard from the results.
 
