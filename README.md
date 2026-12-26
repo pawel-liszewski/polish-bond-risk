@@ -1,5 +1,7 @@
 # Polish bond risk
 
+[![tests](https://github.com/Pawlacz1337/polish-bond-risk/actions/workflows/tests.yml/badge.svg)](https://github.com/Pawlacz1337/polish-bond-risk/actions/workflows/tests.yml)
+
 Python code that measures the interest rate risk of a made-up portfolio of six Polish Treasury bonds and builds an interactive dashboard from the results.
 
 I'm a management student at SGGW in Warsaw. I started this project after I found out that Treasury bonds also trade on an exchange and that their return is more than the coupon. I wanted to see where the return comes from and how much you can lose.
@@ -108,5 +110,9 @@ Suggested citation for the Polish curve: Dec, M. (2026). *Parsimonious Yield Cur
 ## How it was made
 
 I chose the scope, the rules and the limits, and I accepted every stage before the next one started. I designed the methodology with the help of AI (Claude), and Claude Code wrote the code.
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). It doesn't cover the data or the fonts. The Bund yields come from the Deutsche Bundesbank, and the fonts Archivo and Public Sans are under the SIL Open Font Licence, with the texts in `bondrisk/web/fonts/`.
 
 Paweł Liszewski, [LinkedIn](https://www.linkedin.com/in/pawel-liszewski)
