@@ -8,6 +8,8 @@ I'm a management student at SGGW in Warsaw. I started this project after I found
 
 The portfolio is hypothetical, and none of this is investment advice.
 
+The dashboard isn't online yet. It shows bond prices from the exchange, and I'm waiting for permission to publish them.
+
 ## What it calculates
 
 | Module | Question | How |
