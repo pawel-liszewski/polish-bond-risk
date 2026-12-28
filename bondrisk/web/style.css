@@ -121,6 +121,7 @@ footer a { font-weight: 600; text-underline-offset: 4px; white-space: nowrap; }
 .t .longest > *, .t .longest > th:first-child { font-weight: 700; }
 .t .longest > .on { background: var(--accent); color: var(--on); }
 .scroll { overflow-x: auto; margin-top: 18px; }
+.source { margin: 14px 0 0; }
 /* A short bar next to its number. */
 .t .with-bar { padding-left: 12px; }
 .bc { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }

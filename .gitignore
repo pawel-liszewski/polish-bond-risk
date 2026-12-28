@@ -7,7 +7,8 @@
 # The same download saved in the main folder by mistake.
 /yields.json
 
-# Results contain BondSpot prices, so they stay local until BondSpot agrees.
+# Results stay local: BondSpot agreed to a page with prices of six bonds, not to files with data.
+# The public page is docs/index.html, a copy of output/dashboard.html.
 /output/*
 !/output/.gitkeep
 

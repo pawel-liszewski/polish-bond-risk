@@ -8,7 +8,19 @@ I'm a management student at SGGW in Warsaw. I started this project after I found
 
 The portfolio is hypothetical, and none of this is investment advice.
 
-The dashboard isn't online yet. It shows bond prices from the exchange, and I'm waiting for permission to publish them.
+## Results
+
+[Open the dashboard](https://pawel-liszewski.github.io/polish-bond-risk/)
+
+The portfolio has 100 units of each bond and was worth PLN 601,588 on 20 November 2026.
+
+- If all yields rise by 1 percentage point, it loses PLN 21,984 (3.65%). The longest bond is 16% of the value and 29% of the risk.
+- A repeat of March 2026 would cost PLN 21,778. The Polish 10-year yield rose by 94 basis points that month, and 34 of them were shared with Germany.
+- If the curve doesn't move for a year, the portfolio earns 6.00%. Yields can rise by 1.84 percentage points before the result falls to zero.
+- In 95% of the monthly periods since 2021 the loss would have been smaller than PLN 21,370 (VaR). In the worst 5% it would have been PLN 28,929 on average (expected shortfall).
+- The daily VaR failed on 60 of 1,222 days, and I expected 63.
+- Over one real month the portfolio gained PLN 9,274, and the model couldn't explain PLN 73 of it.
+- In the ten worst weeks for WIG20 the portfolio gained five times, so I can't say that these bonds protect you when stocks fall.
 
 ## What it calculates
 
@@ -43,7 +55,7 @@ python -m bondrisk.data
 python -m bondrisk.dashboard
 ```
 
-The tables and `dashboard.html` land in `output/`.
+The tables and `dashboard.html` land in `output/`. The public page is `docs/index.html`, a copy of that file.
 
 ## How I checked it
 
@@ -105,7 +117,7 @@ The code doesn't cover taxes, transaction costs, credit risk or bonds with a var
 | Deutsche Bundesbank | 10-year Bund yields |
 | Warsaw Stock Exchange | WIG20 closing values |
 
-Fixing prices, the history of Polish rates and index values aren't in this repository, because I don't have permission to pass them on.
+The dashboard shows the prices of the six bonds in the portfolio. They come from BondSpot S.A. and are shown with the company's consent. The files with fixing prices, the history of Polish rates and index values aren't in this repository, because I don't have permission to pass them on.
 
 Suggested citation for the Polish curve: Dec, M. (2026). *Parsimonious Yield Curve Modeling in Less-Liquid Markets*. FAME|GRAPE Working Paper #53.
 

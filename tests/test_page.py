@@ -129,6 +129,14 @@ TERMS = [
 ]
 
 
+def test_page_says_that_bondspot_agreed_to_show_its_prices(built):
+    # BondSpot agreed on 28 December 2026, and I promised to say so next to the prices
+    text = " ".join(re.sub(r"<[^>]+>", " ", without_fonts(built.html)).split())
+    note = "Bond prices come from BondSpot S.A. and are shown with the company’s consent."
+    assert text.count(note) == 1
+    assert "BondSpot S.A., prices shown with the company’s consent" in text
+
+
 def test_file_needs_nothing_from_outside(built):
     page = built.page
     assert page.with_attribute("href") == ["https://github.com/pawel-liszewski/polish-bond-risk"]
