@@ -12,6 +12,8 @@ The portfolio is hypothetical, and none of this is investment advice.
 
 [Open the dashboard](https://pawel-liszewski.github.io/polish-bond-risk/)
 
+[![When yields rise by 1 percentage point, the portfolio loses PLN 21,984, and the longest bond loses the most](docs/preview.png)](https://pawel-liszewski.github.io/polish-bond-risk/)
+
 The portfolio has 100 units of each bond and was worth PLN 601,588 on 20 November 2026.
 
 - If all yields rise by 1 percentage point, it loses PLN 21,984 (3.65%). The longest bond is 16% of the value and 29% of the risk.

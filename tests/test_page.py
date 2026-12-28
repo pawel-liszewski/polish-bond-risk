@@ -117,6 +117,7 @@ def test_curve_has_only_whole_years_and_two_decimal_places(built):
 
 # --- One complete file ---------------------------------------------------------------------------
 
+PICTURE = Path(__file__).resolve().parent.parent / "docs" / "preview.png"  # of a link to the page
 TABS = [
     "Overview", "Portfolio", "Yield curve", "Scenarios", "One-year return", "Risk",
     "Bonds vs stocks", "Checks",
@@ -140,13 +141,40 @@ def test_page_says_that_bondspot_agreed_to_show_its_prices(built):
 def test_file_needs_nothing_from_outside(built):
     page = built.page
     assert page.with_attribute("href") == ["https://github.com/pawel-liszewski/polish-bond-risk"]
-    assert without_fonts(built.html).count("http") == 1
+    # Sites like LinkedIn read these two addresses to show a link. A browser doesn't open them.
+    assert without_fonts(built.html).count("http") == 1 + len(preview(page, "url", "image"))
     assert page.with_attribute("src") == []
     tags = {tag for tag, *_ in page.elements}
     assert tags.isdisjoint({"link", "img", "iframe", "object", "embed"})
     assert "@import" not in page.style
     assert page.style.count("url(") == page.style.count("url(data:font/woff2;base64,") == 3
     assert re.findall(r"fetch|XMLHttp|import\b|WebSocket|sendBeacon", page.script) == []
+
+
+def preview(page, *names):
+    """Contents of the tags that LinkedIn and similar sites read to show a link to the page."""
+    tags = {tag["property"]: tag["content"] for _, tag, _ in page.elements if "property" in tag}
+    return [tags[f"og:{name}"] for name in names]
+
+
+def test_link_to_the_page_has_a_picture(built):
+    address = "https://pawel-liszewski.github.io/polish-bond-risk/"
+    assert preview(built.page, "url", "image") == [address, f"{address}preview.png"]
+    header = PICTURE.read_bytes()[:24]
+    assert header[:8] == b"\x89PNG\r\n\x1a\n"
+    size = [int.from_bytes(header[start:start + 4], "big") for start in (16, 20)]
+    assert size == [int(side) for side in preview(built.page, "image:width", "image:height")]
+    assert size == [1200, 627]  # the smallest size that LinkedIn shows across the whole post
+
+
+def test_picture_shows_the_numbers_of_the_page(real):
+    # The picture is a separate file, so it has to be drawn again when one of these changes.
+    shown = real.page.steps[4]["texts"]
+    assert shown["move"].replace("\u00a0", " ") == "rise by 1 percentage point"
+    assert shown["outcome"].replace("\u00a0", " ") == "loses PLN 21,984"
+    assert [shown[f"{series}_pct"] for series in real.portfolio["series"]] == [
+        "−1.3%", "−2.1%", "−2.7%", "−4.1%", "−5.3%", "−6.6%",
+    ]
 
 
 def test_tabs_and_terms(built):
